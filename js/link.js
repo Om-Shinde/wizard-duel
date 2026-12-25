@@ -1,0 +1,168 @@
+// How phones reach the big screen without a server of our own.
+//
+// The code on the scroll holds a random secret. Both sides leave each other notes on public notice boards (MQTT brokers), under a name made
+// from the secret and locked with a key made from it, so nobody else can read or write them. With those notes the two browsers find each other
+// and from then on talk directly (WebRTC). Where a network does not allow that, the notes themselves carry the duel, only a little slower.
+const Boards = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const Ice = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+const test = new URLSearchParams(globalThis.location?.search ?? ''); // ?board=ws://localhost:… and ?relay are for trying things out
+const boards = test.has('board') ? [test.get('board')] : Boards, relayOnly = test.has('relay');
+
+const text = new TextEncoder(), words = new TextDecoder(), now = () => performance.now() / 1000;
+const letters = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export const random = n => letters(crypto.getRandomValues(new Uint8Array(n)));
+
+/** The name and the lock that belong to a secret. */
+async function lockOf(secret) {
+  const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(s + secret)));
+  const key = await crypto.subtle.importKey('raw', await hash('wizard duel key '), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return {
+    name: 'wzd/' + letters((await hash('wizard duel name ')).subarray(0, 12)),
+    async close(o) { const iv = crypto.getRandomValues(new Uint8Array(12)), body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text.encode(JSON.stringify(o)))), all = new Uint8Array(12 + body.length); all.set(iv); all.set(body, 12); return all; },
+    async open(b) { try { return JSON.parse(words.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12)))); } catch { return null; } },
+  };
+}
+
+/** One notice board: just enough MQTT 3.1.1 to put up a note and to be told about new ones. Keeps coming back when the connection breaks. */
+class Board {
+  constructor(url, topic, heard, changed) { Object.assign(this, { url, topic, heard, changed, open: false, tries: 0 }); this.#connect(); }
+  #connect() {
+    if (this.over) return;
+    let ws; try { ws = new WebSocket(this.url, 'mqtt'); } catch { return; }
+    this.ws = ws; ws.binaryType = 'arraybuffer'; let rest = new Uint8Array(0);
+    const part = s => { const b = text.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+    ws.onopen = () => this.#put(0x10, [...part('MQTT'), 4, 2, 0, 40, ...part('wzd' + random(9))]);
+    ws.onmessage = e => {
+      const more = new Uint8Array(e.data), all = new Uint8Array(rest.length + more.length); all.set(rest); all.set(more, rest.length); rest = all;
+      for (;;) {
+        let n = 0, at = 1, shift = 0, b; do { if (at >= rest.length) return; b = rest[at++]; n |= (b & 127) << shift; shift += 7; } while (b & 128);
+        if (rest.length < at + n) return;
+        const head = rest[0], kind = head >> 4, body = rest.subarray(at, at + n); rest = rest.slice(at + n);
+        if (kind === 2) { if (body[1]) return ws.close(); this.#put(0x82, [0, 1, ...part(this.topic), 0]); }
+        if (kind === 9) { this.open = true; this.tries = 0; this.changed(); }
+        if (kind === 3) { const long = body[0] << 8 | body[1]; this.heard(body.slice(2 + long + (head & 6 ? 2 : 0)), this); }
+      }
+    };
+    clearInterval(this.beat); this.beat = setInterval(() => ws.readyState === 1 && this.#put(0xC0, []), 25000);
+    ws.onclose = () => { clearInterval(this.beat); const was = this.open; this.open = false; if (was) this.changed(); if (!this.over) this.again = setTimeout(() => this.#connect(), Math.min(20000, 700 * 2 ** this.tries++)); };
+  }
+  #put(head, body) { const size = []; let n = body.length; do { size.push(n & 127 | (n > 127 ? 128 : 0)); n >>= 7; } while (n); const all = new Uint8Array(1 + size.length + body.length); all[0] = head; all.set(size, 1); all.set(body, 1 + size.length); this.ws.send(all); }
+  note(topic, bytes) { if (!this.open || this.ws.readyState !== 1) return; const t = text.encode(topic), body = new Uint8Array(2 + t.length + bytes.length); body[0] = t.length >> 8; body[1] = t.length & 255; body.set(t, 2); body.set(bytes, 2 + t.length); this.#put(0x30, body); }
+  close() { this.over = true; clearTimeout(this.again); clearInterval(this.beat); if (this.ws?.readyState === 1) this.#put(0xE0, []); this.ws?.close(); }
+}
+
+/** One end of the line between a phone and the screen. The same on both sides; only the phone makes the first offer. */
+class Line {
+  constructor(first, note) {
+    Object.assign(this, { first, note, ice: [], known: new Set(), sent: 0, next: 0, early: new Map(), waiting: [], heardAt: now(), lag: 0, over: false });
+    const pc = this.pc = relayOnly || !globalThis.RTCPeerConnection ? null : new RTCPeerConnection(Ice);
+    if (!pc) return;
+    pc.onicecandidate = e => { if (e.candidate?.candidate) { this.ice.push(e.candidate.toJSON()); this.#tellSoon(); } };
+    if (first) { this.#use(pc.createDataChannel('duel')); this.ready = pc.createOffer().then(d => pc.setLocalDescription(d)); } else pc.ondatachannel = e => this.#use(e.channel);
+  }
+  get direct() { return this.channel?.readyState === 'open'; }
+  #use(channel) { this.channel = channel; channel.onmessage = e => this.#got(JSON.parse(e.data)); channel.onopen = () => { this.#flush(); this.changed?.(); }; channel.onclose = () => this.changed?.(); }
+
+  // Finding each other. Every note says all there is to say so far, so it does not matter when one is lost or comes twice.
+  #tellSoon() { clearTimeout(this.telling); this.telling = setTimeout(() => this.tell(), 60); }
+  async tell() { await this.ready?.catch(() => {}); if (!this.over && !this.direct) this.note({ sdp: this.pc?.localDescription?.sdp ?? '', ice: this.ice }); }
+  async meet(m) {
+    const { pc } = this; if (!pc || !m.sdp) return;
+    try {
+      if (!this.met) {
+        this.met = pc.setRemoteDescription({ type: this.first ? 'answer' : 'offer', sdp: m.sdp });
+        if (!this.first) this.ready = this.met.then(() => pc.createAnswer()).then(d => pc.setLocalDescription(d));
+      }
+      await this.met;
+      for (const c of m.ice ?? []) if (!this.known.has(c.candidate)) { this.known.add(c.candidate); await pc.addIceCandidate(c).catch(() => {}); }
+    } catch (e) { console.warn('no direct line:', e.message); }
+  }
+
+  // Messages are numbered, because the line may change from notes to direct while they are under way.
+  send(m) { this.#send({ m }); }
+  #send(o) { if (this.over) return; o.n = this.sent++; this.waiting.push(o); if (this.direct) this.#flush(); else this.soon ??= setTimeout(() => this.#flush(), 30); }
+  #flush() { clearTimeout(this.soon); this.soon = undefined; const all = this.waiting; if (!all.length || this.over) return; this.waiting = []; if (this.direct) for (const o of all) this.channel.send(JSON.stringify(o)); else this.note({ all }); }
+  got(all) { for (const o of all) this.#got(o); }
+  #got(o) {
+    if (this.over) return; this.heardAt = now();
+    if (o.n < this.next || this.early.has(o.n)) return;
+    this.early.set(o.n, o); this.#deliver();
+    if (this.early.size && !this.gap) this.gap = setTimeout(() => { this.gap = undefined; if (this.early.size) { this.next = Math.min(...this.early.keys()); this.#deliver(); } }, 500); // something was lost for good
+  }
+  #deliver() {
+    for (let o; (o = this.early.get(this.next)); this.next++) {
+      this.early.delete(this.next);
+      if (o.ping) this.#send({ pong: o.ping });
+      else if (o.pong) { const half = (now() - o.pong) / 2; this.lag = this.lag ? Math.min(half, this.lag * .8 + half * .2) : half; }
+      else if (o.bye) { this.next++; this.onbye?.(); return; }
+      else this.onmessage?.(o.m);
+    }
+    if (!this.early.size) { clearTimeout(this.gap); this.gap = undefined; }
+  }
+  ping() { this.#send({ ping: now() }); }
+  close() { if (this.over) return; this.#send({ bye: 1 }); this.#flush(); this.over = true; clearTimeout(this.telling); clearTimeout(this.gap); setTimeout(() => this.pc?.close(), 300); }
+}
+
+/** Notes come once from every board; only the first one counts. */
+const once = () => { const seen = new Set(); return id => { if (seen.has(id)) return false; seen.add(id); if (seen.size > 500) for (const x of seen) { seen.delete(x); if (seen.size < 300) break; } return true; }; };
+
+/** The big screen's end. arrive(id, link) is called for every phone and gives back { hear(message), left() } or null when there is no place. */
+export class Host {
+  constructor(secret, arrive, changed = () => {}) { this.lines = new Map(); this.boards = []; this.arrive = arrive; this.changed = changed; this.#start(secret); }
+  get online() { return this.boards.some(b => b.open); }
+  async #start(secret) {
+    const lock = await lockOf(secret), fresh = once();
+    const heard = async (bytes, board) => {
+      const m = await lock.open(bytes); if (!m?.phone || !fresh(m.id)) return;
+      const which = m.from + '.' + m.turn;
+      const line = this.lines.get(which) ?? this.#welcome(which, m.phone, note => lock.close({ ...note, id: random(6), turn: m.turn }).then(b => { for (const x of note.all ? [line.board] : this.boards) x.note(`${lock.name}/${m.from}`, b); }), board);
+      if (line.over) return;
+      line.board = board; if (m.all) line.got(m.all); else { await line.meet(m); line.tell(); }
+    };
+    this.boards = boards.map(url => new Board(url, lock.name + '/screen', heard, this.changed));
+    setInterval(() => { for (const line of this.lines.values()) if (!line.over) line.ping(); }, 1000);
+  }
+  #welcome(which, id, note, board) {
+    const line = new Line(false, note); line.board = board; this.lines.set(which, line);
+    const gone = () => { if (!line.gone) { line.gone = true; phone?.left(); setTimeout(() => this.lines.delete(which), 60000); } };
+    const phone = this.arrive(String(id).slice(0, 64), { send: o => line.send(o), close: () => { line.close(); gone(); } });
+    line.onmessage = o => { phone?.lag(line.lag); phone?.hear(o); }; line.onbye = () => { line.close(); gone(); };
+    if (!phone) setTimeout(() => line.close(), 400);
+    return line;
+  }
+}
+
+/** The phone's end. Looks like a WebSocket, so that the page need not know the difference. */
+export class PhoneLine {
+  static #shared; // the boards stay connected when a line is made anew
+  /** Connects to the boards ahead of time, so that the wand answers at once. */
+  static warm(secret) {
+    return PhoneLine.#shared ??= (async () => {
+      const lock = await lockOf(secret), me = random(9), fresh = once(), all = { lock, me, line: null, boards: [] };
+      const heard = async (bytes, board) => { const m = await lock.open(bytes); if (m && fresh(m.id)) all.line?.heard(m, board); };
+      all.boards = boards.map(url => new Board(url, `${lock.name}/${me}`, heard, () => all.line?.tell()));
+      return all;
+    })();
+  }
+  readyState = 0;
+  constructor(id, secret) { this.#start(id, secret); }
+  async #start(id, secret) {
+    const all = await PhoneLine.warm(secret); if (this.readyState > 1) return;
+    all.count = (all.count ?? 0) + 1; const turn = all.count; let board; all.line = this;
+    const line = this.line = new Line(true, note => all.lock.close({ ...note, id: random(6), from: all.me, turn, phone: id }).then(b => { for (const x of note.all && board ? [board] : all.boards) x.note(all.lock.name + '/screen', b); }));
+    this.heard = (m, from) => {
+      if (m.turn !== turn) return;
+      board = from; line.heardAt = now(); if (m.all) line.got(m.all); else line.meet(m); this.#opened();
+    };
+    this.tell = () => line.tell();
+    line.changed = () => line.direct && this.#opened();
+    line.onmessage = m => this.onmessage?.({ data: JSON.stringify(m) }); line.onbye = () => this.#end();
+    line.tell(); const start = now();
+    this.beat = setInterval(() => { if (!line.direct && (this.readyState === 0 || now() - start < 12)) line.tell(); if (now() - line.heardAt > (this.readyState ? 4 : 15)) this.#end(); }, 1000);
+  }
+  #opened() { if (this.readyState === 0) { this.readyState = 1; this.onopen?.(); } }
+  get direct() { return !!this.line?.direct; }
+  send(s) { if (this.readyState === 1) this.line.send(JSON.parse(s)); }
+  close() { this.#end(); }
+  #end() { if (this.readyState > 1) return; this.readyState = 3; clearInterval(this.beat); this.line?.close(); this.onclose?.(); }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizard Duel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Two wizards, two phones, one screen. Open this on a computer, scan the code, and your phone is the wand. Nothing to install.">
+<meta name="theme-color" content="#050817">
+<meta property="og:title" content="Wizard Duel"><meta property="og:description" content="Your phone is the wand. Open on a computer, scan the code, duel.">
+<link rel="icon" href="art/icon.png"><link rel="apple-touch-icon" href="art/icon.png">
+<link rel="preload" href="art/logo.webp" as="image">
+<style>
+@font-face { font-family: "EB Garamond"; font-weight: 400; src: url(w/art/EBGaramond-400.woff2) format("woff2"); }
+@font-face { font-family: "EB Garamond"; font-weight: 700; src: url(w/art/EBGaramond-700.woff2) format("woff2"); }
+html, body { margin: 0; height: 100%; background: #03050e; overflow: hidden; color: #dfe4f5; font-family: "EB Garamond", Georgia, serif; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#words { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#words span { position: absolute; left: 0; top: 0; white-space: pre; line-height: normal; will-change: transform; font-kerning: normal; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; background: radial-gradient(ellipse at 50% 38%, #14204a, #060a1c 55%, #03050e); transition: opacity .8s; text-align: center; padding: 24px; }
+#load[hidden] { display: none; } #load.gone { opacity: 0; pointer-events: none; }
+#load img { width: min(640px, 84vw); height: auto; }
+#rail { width: min(340px, 60vw); height: 5px; border: 1px solid #8a5a22; background: #0a0f24; padding: 2px; transform: skewX(-24deg); } #bar { height: 100%; background: linear-gradient(90deg, #7a4513, #ffc46b); transform: scaleX(0); transform-origin: 0 50%; transition: transform .15s; }
+#say { font-size: 21px; line-height: 1.35; max-width: 34ch; margin: 0; color: #b9c0dc; } .bad #rail, .phone #rail { display: none; } .bad #say { color: #ffd0c0; } .phone #say { font-size: 23px; color: #e6e9f7; }
+#share { font: inherit; font-size: 20px; color: #ffe2b0; background: #0c1330; border: 1px solid #b07a35; padding: 12px 26px; } #share[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas><div id="words" aria-live="off"></div>
+<div id="load"><img src="art/logo.webp" alt="Wizard Duel" width="1024" height="256"><div id="rail"><div id="bar"></div></div><p id="say">Lighting the braziers…</p><button id="share" hidden>Send the link to my computer</button></div>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#070a1c">
+<title>Wizard Duel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l4 11 11 4-11 4-4 11-4-11L1 16l11-4z' fill='%23ffbf47'/%3E%3C/svg%3E">
+<style>
+  @font-face { font-family: Book; font-weight: 400; font-display: swap; src: url(art/EBGaramond-400.woff2?my3aavfq) format('woff2'); }
+  @font-face { font-family: Book; font-weight: 700; font-display: swap; src: url(art/EBGaramond-700.woff2?my3aavfq) format('woff2'); }
+  :root { --me: #8fc7ff; --gold: #f7d089; --soft: #cfcbe2; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #070a1c; color: #fff6e2; font: 20px/1.3 Book, Georgia, serif; text-shadow: 0 1px 3px #000c; }
+  h2 { margin: 0; font-weight: 400; font-size: min(30px, 6.5vw); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+  p { margin: 0; color: var(--soft); text-wrap: balance; }
+  svg { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  [hidden] { display: none !important; }
+  #pad { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  #top { position: fixed; inset: max(14px, env(safe-area-inset-top)) 18px auto; pointer-events: none; text-align: center; }
+  #who { color: #fff; font-size: 30px; line-height: 1.15; letter-spacing: .14em; text-indent: .14em; text-transform: uppercase; text-shadow: 0 0 18px var(--me), 0 1px 3px #000; }
+  #side { color: var(--soft); font-size: 18px; }
+  .bar { height: 21px; margin-top: 6px; } .bar + .bar { height: 13px; }
+  body[data-page=duel] #top { text-align: left; } body[data-page=duel] #who { font-size: 23px; text-indent: 0; } body[data-page=duel] #side, body:not([data-page=duel]) .bar { display: none; }
+
+  #say { position: fixed; inset: 102px 14px auto; text-align: center; pointer-events: none; transition: opacity .5s; padding: 6px 0 12px; background: radial-gradient(closest-side, #05081870, #05081840 60%, #05081800); } #say.gone { opacity: 0; }
+  #word { font-size: 44px; line-height: 1.1; font-weight: 700; min-height: 48px; text-shadow: 0 0 22px currentColor, 0 2px 4px #000; }
+  #word.pop { animation: pop .32s cubic-bezier(.2, 1.6, .4, 1); } @keyframes pop { from { transform: scale(1.7); opacity: 0; } }
+  #hint { min-height: 26px; font-size: 21px; color: #fff; text-shadow: 0 0 9px #000, 0 1px 3px #000; text-wrap: balance; }
+
+  #low { position: fixed; inset: auto 14px max(16px, env(safe-area-inset-bottom)); display: grid; gap: 11px; text-align: center; pointer-events: none; }
+  #low button, #low label { pointer-events: auto; }
+  /* Frames are drawn on the canvas behind these, see plate */
+  .plate { border: 0; background: none; color: inherit; font: inherit; text-shadow: inherit; }
+  button.plate { width: 100%; height: 62px; padding: 0 12px; font-size: min(24px, 5.8vw); letter-spacing: .02em; }
+  button.main { color: #2b1503; font-weight: 700; text-shadow: 0 1px 0 #ffe9b8aa; }
+  button.plate:active { transform: translateY(1px); } button.on { color: var(--gold); }
+  #lobby { display: grid; gap: 11px; } #foe { font-size: 21px; color: #fff; }
+  .row { display: flex; gap: 9px; } .row button.plate { height: 52px; font-size: 21px; padding: 0; }
+  label.plate { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 64px; padding: 0 20px; text-align: left; line-height: 1.12; }
+  label small { display: block; color: var(--soft); font-size: 17px; }
+  input[type=checkbox] { flex: none; appearance: none; width: 58px; height: 28px; margin: 0; position: relative; border: 1.5px solid #c98f45; border-radius: 14px; background: #03050f; box-shadow: inset 0 2px 6px #000; transition: background .2s; }
+  input[type=checkbox]::after { content: ''; position: absolute; left: 6px; top: 5px; width: 15px; height: 15px; transform: rotate(45deg); background: linear-gradient(135deg, #a98f77, #4d3c30); transition: .2s; }
+  input[type=checkbox]:checked { background: #3b2508; } input[type=checkbox]:checked::after { left: 34px; background: linear-gradient(135deg, #fff3cf, #e89a2b); box-shadow: 0 0 14px #ffb84a; }
+
+  #book { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  #book div { height: 164px; padding: 14px 2px 0; font-size: 15.5px; line-height: 1.05; transition: opacity .2s; }
+  #book svg { width: 42px; height: 42px; stroke-width: 5.5; color: #fff; filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 10px var(--c)); }
+  #book b { display: block; margin: 7px 0 6px; font-weight: 700; font-size: 16px; } #book .block { width: 17px; height: 17px; stroke-width: 7; color: var(--gold); filter: none; vertical-align: -2px; }
+  #book span { display: block; margin-top: 3px; color: #e9e4f6; } #book div:not(.can) { opacity: .45; }
+
+  #lesson { padding: 18px 16px 16px; } #figure { height: min(50vw, 26vh); margin: 4px 0 8px; } #todo { font-size: 23px; line-height: 1.15; color: #fff; text-wrap: balance; }
+  #dots { display: flex; justify-content: center; gap: 13px; margin: 16px 0 8px; } #dots i { width: 10px; height: 10px; transform: rotate(45deg); border: 1.5px solid #b98a4d; transition: .3s; } #dots i.done { background: #f0b04a; border-color: #ffd98f; box-shadow: 0 0 8px #ff9d2e; } #dots i.now { background: #fff; border-color: #fff; box-shadow: 0 0 14px #fff; }
+
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; padding: max(5vh, 20px) 18px max(18px, env(safe-area-inset-bottom)); gap: 14px; text-align: center; }
+  #start img { width: min(88vw, 420px); filter: drop-shadow(0 6px 14px #000a); } #start svg { flex: none; width: 196px; height: 106px; margin-top: auto; stroke-width: 3; color: var(--gold); filter: drop-shadow(0 0 9px #ffae3b88); }
+  #start p { color: #fff; font-size: 22px; max-width: 370px; } #start .plate { width: 100%; max-width: 420px; }
+  input[type=text].plate { height: 60px; padding: 0 18px; font-size: 25px; text-align: center; outline: 0; -webkit-user-select: text; user-select: text; } ::placeholder { color: #bdb7d6; opacity: 1; }
+
+  @media (max-height: 720px) { #start { gap: 11px; padding-top: 14px; } #start img { width: 68vw; } #start svg { display: none; } #start p { font-size: 20px; margin-top: auto; } }
+
+  /* Only for phones that cannot draw the real thing */
+  .plain body { background: #070a1c url(art/arena.webp?my3aavfq) center/cover; } .plain #pad { opacity: 0; } .plain .plate { background: #0b1030d9; border: 1px solid #c98f45; border-radius: 8px; } .plain .main { background: #e3b060; }
+  .plain .bar { border: 1px solid #c98f45; border-radius: 12px; background: linear-gradient(90deg, var(--c) calc(var(--v, 1) * 100%), #03050f 0); } .plain #figure svg { height: 100%; color: #ffd27a; }
+</style>
+</head>
+<body data-page="start">
+<canvas id="pad"></canvas>
+<div id="top" hidden><div id="who"></div><div id="side"></div><div class="bar" id="hp" style="--c: var(--me)"></div><div class="bar" id="mana" style="--c: #6a63ff"></div></div>
+<div id="say" class="gone"><div id="word"></div><div id="hint"></div></div>
+<div id="low">
+  <div id="lesson" class="plate" hidden><h2 id="title"></h2><div id="figure"></div><div id="todo"></div><div id="dots"></div></div>
+  <div id="lobby" hidden>
+    <p id="foe"></p>
+    <button class="plate" id="learn">Teach me the spells</button>
+    <button class="plate" id="ready">I am ready</button>
+    <button class="plate" id="computer">Play the computer</button>
+    <div class="row" id="levels"><button class="plate">Easy</button><button class="plate">Normal</button><button class="plate">Hard</button></div>
+    <label class="plate"><span>Beginner help<small>Spells fly slower at you</small></span><input type="checkbox" id="help"></label>
+  </div>
+  <button class="plate" id="skip" hidden>Skip the lesson</button>
+  <div id="book" hidden></div>
+</div>
+<form id="start">
+  <img src="art/logo.webp?my3aavfq" alt="Wizard Duel">
+  <svg viewBox="0 0 240 130"><path d="M150 14h76v48h-76zM175 76h26M188 62v14" stroke="#e9e4ff"/><g transform="rotate(-24 70 92)"><rect x="18" y="78" width="88" height="29" rx="7"/><circle cx="48" cy="92.5" r="6.5"/><circle cx="48" cy="92.5" r="12" opacity=".45"/></g><path d="M118 66l22-15" stroke="#fff" stroke-dasharray="1 8" stroke-width="4"><animate attributeName="stroke-dashoffset" values="18;0" dur="1s" repeatCount="indefinite"/></path></svg>
+  <p>Point the top of the phone at the screen, like a TV remote, and hold it tight.</p>
+  <input class="plate" type="text" id="name" maxlength="12" placeholder="Your wizard name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+  <button class="plate main">Pick up the wand</button>
+</form>
+<script>
+Array.prototype.at ??= function (i) { return this[i < 0 ? this.length + i : i]; }; // iPhones before iOS 15.4
+const $ = id => document.getElementById(id);
+const pad = $('pad');
+let ws, held = false, sensing = false, full = false, page = {}, spells = [];
+let up = [0, 0, 1];            // which way is up, in the phone's own axes
+let trail = [], tip = [0, 0];
+
+// Remembered so that a phone that drops out gets its own wizard back.
+const memory = { get(k) { try { return localStorage[k]; } catch { } }, set(k, v) { try { localStorage[k] = v; } catch { } } };
+const id = memory.get('duelId') ?? [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+memory.set('duelId', id);
+$('name').value = memory.get('duelName') ?? '';
+$('help').checked = memory.get('duelHelp') === '1';
+
+const pictures = {
+  zigzag: 'M10 12H54L10 52H54', circle: 'M32 8a24 24 0 1 1-.1 0', triangle: 'M32 8L56 52H8Z', vee: 'M10 10L32 54L54 10',
+  zigzagBlock: 'M32 56V8M14 26L32 8L50 26', circleBlock: 'M6 32H58M20 18L6 32L20 46M44 18L58 32L44 46', triangleBlock: 'M32 8V56M14 38L32 56L50 38', veeBlock: 'M14 18a23 23 0 1 1-4 22M14 4V18H28',
+};
+const paint = { zigzag: '#ffc43d', circle: '#ff6a1f', triangle: '#48c8ff', vee: '#a94dff' };
+
+addEventListener('contextmenu', e => e.preventDefault());
+
+const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+const introduce = () => send({ t: 'me', name: $('name').value, help: $('help').checked });
+let hush;
+const say = (word, hint = '', c = '#fff') => {
+  const w = $('word'); w.textContent = word; w.style.color = c; $('hint').textContent = hint; w.classList.remove('pop'); if (word) { void w.offsetWidth; w.classList.add('pop'); }
+  $('say').classList.toggle('gone', !word && !hint); clearTimeout(hush); hush = setTimeout(() => $('say').classList.add('gone'), hint ? 6000 : 1900);
+};
+
+let PhoneLine; const reach = () => new PhoneLine(id, location.hash.slice(1));
+const near = import('../js/link.js').then(m => { PhoneLine = m.PhoneLine; if (location.hash.length > 8) PhoneLine.warm(location.hash.slice(1)); });
+const byFinger = s => sensing ? s : s.replace('Twist your wrist', 'Put down a second finger').replace('turning the phone from the wrist', 'with your finger'); // phones that do not tell how they move
+function connect() {
+  full = false;
+  ws = reach();
+  ws.onopen = introduce;
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'full') { full = true; say('', 'Two wizards are already dueling. Waiting for a place…'); }
+    if (m.t === 'you') {
+      spells = m.spells; document.documentElement.style.setProperty('--me', m.color); become(m.side === 'Crimson' ? 1 : 0);
+      $('who').textContent = $('name').value.trim() || m.side; $('side').textContent = `the ${m.side} wizard`; $('top').hidden = false;
+      $('book').innerHTML = spells.map((s, i) => `<div class="plate" data-photo="${i}" style="--c:${paint[s.Shape]}"><svg viewBox="0 0 64 64"><path d="${pictures[s.Shape]}"/></svg><b>${s.Name}</b><svg class="block" viewBox="0 0 64 64"><path d="${pictures[s.Shape + 'Block']}"/></svg><span>${byFinger(s.block)}</span></div>`).join('');
+      say('', sensing ? '' : still);
+    }
+    if (m.t === 'hud') { look.hp = m.hp; look.mana = m.mana; $('hp').style.setProperty('--v', m.hp); $('mana').style.setProperty('--v', m.mana); [...$('book').children].forEach((d, i) => { d.classList.toggle('can', m.mana >= spells[i].mana - .001); d.fill = Math.min(1, m.mana / spells[i].mana); }); }
+    if (m.t === 'page') show(m);
+    if (m.t === 'coming') coming.push({ ...m, at: clock() + m.time });
+    if (m.t === 'say' && !(m.fx === 'Ready' && clock() < look.party)) { say(m.text, byFinger(m.hint), m.color); react(m); }
+    if (m.buzz?.length) navigator.vibrate?.(m.buzz);
+  };
+  ws.onclose = () => {
+    held = false;
+    if (!full) say('', 'Lost the big screen. Reconnecting… (if this stays, scan the code again)');
+    setTimeout(connect, 1500);
+  };
+}
+setInterval(() => send({ t: 'hi' }), 1000); // lets the PC notice when a phone drops out
+
+/** What the PC wants on this phone: the lobby, a lesson, or the duel itself. */
+function show(p) {
+  if (p.page === 'learn' && page.page !== 'learn') say('');
+  if (p.page === 'learn' && page.page === 'learn' && p.step > page.step) cheer();
+  if (p.page === 'learn' && p.step >= 7) memory.set('duelTaught', '1');
+  if (p.page !== page.page) coming = [];
+  if (p.page !== page.page || p.step !== page.step) look.since = clock();
+  page = p;
+  document.body.dataset.page = p.page;
+  const learn = p.page === 'learn', lobby = p.page === 'lobby', taught = memory.get('duelTaught') === '1';
+  $('lesson').hidden = $('skip').hidden = !learn; $('lobby').hidden = !lobby; $('book').hidden = learn || lobby;
+  if (learn) {
+    if (!tools) $('figure').innerHTML = `<svg viewBox="0 0 64 64"><path d="${pictures[p.shape + (p.block ? 'Block' : '')]}"/></svg>`;
+    $('title').textContent = p.title; $('todo').textContent = byFinger(p.todo);
+    $('dots').innerHTML = Array.from({ length: p.steps }, (_, i) => `<i class="${i < p.step ? 'done' : i === p.step ? 'now' : ''}"></i>`).join('');
+  }
+  if (lobby) {
+    $('foe').textContent = p.ready ? (p.foe ? `Waiting for ${p.foe}…` : 'Ready. Waiting for a second wizard…') : p.computer ? 'You against the computer' : p.foe ? `${p.foe} is here` : 'Waiting for a second wizard to scan the code';
+    $('learn').textContent = taught ? 'Practise again' : 'Teach me the spells (1 minute)';
+    $('ready').textContent = p.over ? 'Rematch' : 'I am ready';
+    $('learn').classList.toggle('main', !taught); $('ready').classList.toggle('main', taught);
+    $('ready').hidden = p.ready || !p.foe;
+    $('computer').hidden = !!p.foe && !p.computer; $('computer').textContent = p.computer ? 'Play a friend instead' : 'Play the computer';
+    $('levels').hidden = !p.computer; [...$('levels').children].forEach((b, i) => b.classList.toggle('on', i === p.level));
+  }
+}
+const ask = what => () => { navigator.vibrate?.(15); send({ t: 'do', what }); };
+$('learn').onclick = () => { if (memory.get('duelTaught') !== '1' && memory.get('duelHelp') === undefined) { $('help').checked = true; $('help').onchange(); } ask('learn')(); };
+$('ready').onclick = $('skip').onclick = ask('ready');
+$('computer').onclick = () => ask(page.computer ? 'friend' : 'computer')();
+for (const b of $('levels').children) b.onclick = ask(b.textContent.toLowerCase());
+$('help').onchange = () => { memory.set('duelHelp', $('help').checked ? '1' : '0'); introduce(); };
+
+// ---- what it looks like. Words and buttons are ordinary; everything behind them is one picture, made by the phone's graphics chip.
+
+const clock = () => performance.now() / 1000, mix = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), any = (a, b) => a + Math.random() * (b - a);
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
+const gold = rgb('#ffbf47'), sides = [rgb('#4fb8ff'), rgb('#ff4a5e')], shapes = ['zigzag', 'circle', 'triangle', 'vee'];
+const look = { side: 0, hp: 1, mana: 1, hpWas: 1, manaWas: 1, seen: 0, flash: [0, 0, 0], warn: [0, 0, 0], hurt: 0, dim: 0, low: 0, since: 0, gather: 0, party: 0, gone: 0, dry: 0, ink: [1, 1, 1], lift: 0, freed: -9, lean: [0, 0], blink: 3 };
+const wizards = [0, 1].map(() => ({ x: 0, y: 0, w: 0, seen: 0, hit: 0, kick: 0, light: 0 }));
+let coming = [], leaving = [], bits = [], shield;
+
+// Corners of each shape and of the movement that blocks it, y down. The brackets of the pictures above, in numbers.
+const arc = (from, to, r) => Array.from({ length: 33 }, (_, i) => { const a = mix(from, to, i / 32); return [Math.cos(a) * r, Math.sin(a) * r]; });
+const paths = {
+  zigzag: [[-1, -1], [1, -1], [-1, 1], [1, 1]], circle: arc(-Math.PI / 2, Math.PI * 1.5, 1), triangle: [[0, -1], [1, .8], [-1, .8], [0, -1]], vee: [[-1, -1], [0, 1], [1, -1]],
+  zigzagBlock: [[0, 1.05], [0, -1.05]], circleBlock: [[-1.1, 0], [1.1, 0], [-1.1, 0]], triangleBlock: [[0, -1.05], [0, 1.05]], veeBlock: arc(-2.25, 2.7, .886),
+};
+function along(points, k) {
+  const long = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  let left = k * long.reduce((a, b) => a + b);
+  for (let i = 0; i < long.length; i++) { if (left <= long[i]) return points[i].map((v, c) => mix(v, points[i + 1][c], left / long[i])); left -= long[i]; }
+  return points.at(-1);
+}
+
+const Flat = `attribute vec2 a; uniform vec4 rect; uniform vec2 screen; uniform float turn; varying vec2 uv;
+void main() { uv = a; vec2 h = rect.zw * .5, p = (a - .5) * rect.zw; float c = cos(turn), s = sin(turn); p = rect.xy + h + vec2(p.x * c - p.y * s, p.x * s + p.y * c); gl_Position = vec4(p / screen * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`;
+const Start = `precision highp float; uniform sampler2D noise, pic; uniform float t; vec3 N(vec2 p) { return texture2D(noise, p).rgb; } `;
+const recipes = {
+  // The courtyard at night: drifting clouds, live fire, wet stone, runes that shimmer in your colour
+  sky: [Flat, `varying vec2 uv; uniform vec2 screen, lean, lamp; uniform vec3 mine, flash, warn; uniform float seen, dim, low, hurt;
+void main() {
+  float tall = screen.y / screen.x; vec2 p = (uv - .5) * (tall > 2. ? vec2(2. / tall, 1.) : vec2(1., tall / 2.)) / 1.1 + .5;
+  float ground = smoothstep(.78, 1., p.y), cloud = smoothstep(.60, .67, p.y) * smoothstep(.83, .77, p.y); p += lean * mix(.014, .05, ground);
+  p += (N(vec2(p.x * .5 + t * .008, p.y * .9)).rg - .5) * vec2(.05, .016) * cloud + (N(p * vec2(1.5, 5.) + t * .015).rg - .5) * vec2(.014, .006) * ground;
+  vec2 b = p - vec2(p.x < .5 ? .084 : .94, .702); float fire = smoothstep(.09, .02, length(b * vec2(1., 1.5)));
+  p += (vec2(N(vec2(b.x * 3. + .2, b.y * 3. + t * .5)).g, N(vec2(t * .4, b.x * 4.)).r) - .5) * vec2(.034, .026) * fire;
+  vec3 c = texture2D(pic, p).rgb; c += vec3(1., .42, .12) * exp(-length(b) * 9.) * (.18 + .4 * N(vec2(t * .13, p.x < .5 ? .2 : .7)).r);
+  c += mine * smoothstep(.45, .95, c.b) * smoothstep(.43, .40, p.y) * (.25 + .4 * sin(t * 1.7 - p.x * 11. + p.y * 5.));
+  float m = N(vec2(p.x * .33 - t * .011, p.y * .42 + t * .003)).r * N(vec2(p.x * .61 + t * .008, p.y * .8)).g; c = mix(c, vec3(.13, .19, .40) + mine * .07, smoothstep(.16, .5, m) * smoothstep(.45, 1., uv.y) * .5);
+  vec2 q = uv - .5; c *= (1. - dim) * (1. - .45 * smoothstep(.24, 0., uv.y)) * (1. - low * smoothstep(.36, .72, uv.y)) * (1. - dot(q, q) * .9);
+  c += flash * (.10 + .8 * exp(-length((uv - lamp) * vec2(1., tall)) * 2.4)) + warn * pow(1. - uv.y, 3.5) * .6;
+  float e = smoothstep(.26, .70, length(q * vec2(1.05, .95)) + (N(uv * vec2(.5, 1.) + t * .02).r - .5) * .22); c = mix(c, vec3(.50, .008, .02), hurt * e * .85); c.gb *= 1. - hurt * .25; gl_FragColor = vec4(c * seen, 1.);
+}`],
+  whole: [Flat, `varying vec2 uv; void main() { gl_FragColor = vec4(texture2D(pic, vec2(uv.x, 1. - uv.y)).rgb + (N(gl_FragCoord.xy / 256.).b - .5) / 110., 1.); }`],
+  // A wizard: the photograph's left half is the colour, its right half the outline
+  wizard: [Flat, `varying vec2 uv; uniform vec2 stone, eyes; uniform vec3 mine; uniform vec2 foot; uniform float seen, glow, shut, hit, light, dim;
+void main() {
+  vec2 p = uv; float low = smoothstep(.5, 1., p.y); p.x += (sin(t * .9 + p.y * 7.) * .006 + (N(vec2(p.y * .3, t * .05)).r - .5) * .024) * low; p.y += (p.y - 1.) * .006 * sin(t * 1.3); p = clamp(p, .003, .997);
+  vec3 c = texture2D(pic, vec2(p.x * .5, p.y)).rgb; float a = texture2D(pic, vec2(.5 + p.x * .5, p.y)).r, near = length((p - stone) * vec2(.705, 1.)); c = pow(c, vec3(1.08)) * 1.04;
+  c *= 1. - shut * .92 * smoothstep(.075, .06, abs(p.x - eyes.x)) * smoothstep(.024, .017, abs(p.y - eyes.y)) * smoothstep(1.4, 2.2, c.r + c.g + c.b);
+  c *= mix(1., .45 + glow, smoothstep(.30, .05, near)); c += (mine + .25) * exp(-near * 11.) * glow * (.26 + .08 * sin(t * 3.1)) * (1. - a * .5); c *= 1. + light * .6; c = mix(c, vec3(c.r + c.g + c.b) * vec3(.62, .10, .08), hit * .75);
+  float n = N(p * .8).r * .72 + N(p * 3.1).g * .28, s = seen * 1.5 - .25, there = smoothstep(n - .07, n + .07, s), edge = smoothstep(.20, 0., abs(s - n)) * (1. - step(.999, seen)); c = c * there + mine * edge * (a * 2.2);
+  vec2 rim = smoothstep(0., .10, uv) * smoothstep(1., .90, uv); c *= mix(rim.x * rim.y, 1., a); float f = smoothstep(foot.y, foot.x, uv.y) * smoothstep(1., .9, uv.y); gl_FragColor = vec4(c * f * (1. - dim), a * there * f);
+}`],
+  // Frames: dark glass or solid gold, with notched corners. Room for a shadow is left around them
+  plate: [Flat, `varying vec2 uv; uniform vec4 rect; uniform vec3 tint; uniform float px, press, solid, carved, photo, can, fill, fade;
+void main() {
+  const float notch = 10.; vec2 size = rect.zw - 32., h = size * .5, p = (uv - .5) * rect.zw, q = abs(p) - h, s = q + notch * .42; float d = max(max(q.x, q.y), notch - length(q)), y = p.y / size.y + .5, in_ = smoothstep(px, -px, d);
+  float line = max(smoothstep(1. + px, 1. - px, abs(d + 1.6)), .5 * smoothstep(.4 + px, .4 - px, abs(d + 5.6))); line = max(line, smoothstep(px, -px, abs(s.x) + abs(s.y) - notch * .30));
+  vec3 n = N((p + rect.xy) * .0019 + .2), n2 = N((p + rect.xy) * .007 + .7); float shine = pow(clamp(1. - abs(fract((p.x + rect.x + (p.y + rect.y) * .7) / 900. - t * .06) - .5) * 8., 0., 1.), 2.);
+  vec3 metal = mix(vec3(.45, .21, .05), vec3(1., .68, .29), clamp(n2.r * 1.3 - .1, 0., 1.)) * (1. + shine * 1.5 + press * .9);
+  vec3 glass = mix(vec3(.036, .050, .132), vec3(.010, .014, .046), y) + vec3(.020, .034, .10) * smoothstep(.45, .8, n.r) + tint * (.04 + .15 * exp(-(d + h.y) * .06)) + press * vec3(.05, .09, .24) + exp(d * .22) * (tint * .45 + vec3(.10, .055, .02));
+  glass = mix(glass, mix(vec3(.002, .004, .014), vec3(.026, .036, .092), y) + tint * .03, carved);
+  if (photo > -.5) { vec2 c = vec2(.64, .5) + (p + vec2(0., h.y - 35.)) / size.y * .66; vec3 w = texture2D(pic, vec2((clamp(c.x, .01, .99) + photo) * .25, clamp(c.y, .005, .995))).rgb;
+    float full = smoothstep(.02, -.02, 1. - y - fill), rim = smoothstep(.02, 0., abs(1. - y - fill)) * step(fill, .995); vec3 hue = tint / max(max(tint.r, tint.g), max(tint.b, .01)); w *= w * (hue * 1.05 + .12) * (1.25 - .25 * hue); glass = glass * .45 + w * mix(.12, mix(.30, .84 + .07 * sin(t * 2.4 + photo * 1.7), can), full) + (hue + .2) * rim * .6; glass *= 1. - .62 * smoothstep(.36, .72, y); }
+  vec3 bar = mix(vec3(1., .88, .58), vec3(.83, .49, .16), smoothstep(0., 1., y)) * (.88 + .27 * N(vec2((p.x + rect.x) * .0012, p.y * .022)).g) + shine * vec3(.35, .30, .20); bar = mix(bar, vec3(.42, .20, .045), .75 * smoothstep(.6 + px, .6 - px, abs(d + 5.)));
+  bar += vec3(.45, .38, .24) * exp(d * .55) * clamp(-p.y / h.y, 0., 1.); bar *= (1. - .6 * exp(d * .4) * clamp(p.y / h.y, 0., 1.)) * (1. - .22 * press);
+  float g = mix(max(.84, line), 1., solid) * in_, out_ = 1. - in_, shade = exp(-max(d, 0.) * .2) * .5 * out_; vec3 c = mix(mix(glass, metal, line), bar, solid) * g + vec3(1., .50, .13) * exp(-max(d, 0.) * .24) * out_ * solid * (.34 + .10 * sin(t * 2.5));
+  gl_FragColor = vec4(c, g + shade) * fade;
+}`],
+  // Health and mana, as glowing liquid in a glass
+  bar: [Flat, `varying vec2 uv; uniform vec3 paint; uniform float fill, was, wide, px, blink;
+void main() {
+  vec2 p = vec2(uv.x * wide, uv.y), q = abs(p - vec2(wide, 1.) * .5) - vec2(wide, 1.) * .5 + .5; float d = length(max(q, 0.)) - .5, in_ = smoothstep(px, -px, d), x = uv.x, y = uv.y, e = px / wide;
+  float wave = (N(vec2(y * .3, t * .13)).r - .5) * .5 / wide * step(.001, fill) * step(fill, .999), on = smoothstep(e, -e, x - fill - wave), before = smoothstep(e, -e, x - was);
+  float flow = N(vec2(p.x * .09 - t * .05, y * .25 + t * .02)).r * .6 + N(vec2(p.x * .22 + t * .08, y * .4)).g * .6; vec3 liquid = paint * (.45 + flow) + paint * exp(-abs(x - fill) * wide * 3.) * 1.1 + pow(clamp(1. - abs(y - .24) * 4.6, 0., 1.), 3.) * .34;
+  float rim = smoothstep(-.15, -.04, d) * in_; vec3 c = mix(mix(vec3(.012, .014, .03), vec3(1., .92, .8) * .8, before), liquid, on) + rim * vec3(.75, .56, .30) * .6 + blink * paint * .8; float g = in_ * mix(.78, 1., max(max(on, before), rim)); gl_FragColor = vec4(c * g, g);
+}`],
+  // The four shapes (0-3) and the movements that block them (4-7), as light. The picture is 3.2 times the shape's radius
+  sign: [Flat, `varying vec2 uv; uniform float kind, thick, glow, fade; uniform vec3 paint; uniform vec2 comet;
+float g(vec2 p, vec2 a, vec2 b) { p -= a; b -= a; return length(p - b * clamp(dot(p, b) / dot(b, b), 0., 1.)); }
+float shape(vec2 p) {
+  if (kind < .5) return min(min(g(p, vec2(-1.), vec2(1., -1.)), g(p, vec2(1., -1.), vec2(-1., 1.))), g(p, vec2(-1., 1.), vec2(1.)));
+  if (kind < 1.5) return abs(length(p) - 1.);
+  if (kind < 2.5) return min(min(g(p, vec2(0., -1.), vec2(1., .8)), g(p, vec2(1., .8), vec2(-1., .8))), g(p, vec2(-1., .8), vec2(0., -1.)));
+  if (kind < 3.5) return min(g(p, vec2(-1.), vec2(0., 1.)), g(p, vec2(0., 1.), vec2(1., -1.)));
+  if (kind > 4.5 && kind < 5.5) { p = abs(p); return min(g(p, vec2(0.), vec2(1.1, 0.)), g(p, vec2(1.1, 0.), vec2(.55))); }
+  if (kind > 6.5) { vec2 e = vec2(-.80, .38), b = vec2(-.63, -.62); float a = atan(p.y, p.x), r = a > 2.70 || a < -2.25 ? min(length(p - e), length(p - b)) : abs(length(p) - .886); return min(r, min(g(p, e, e + vec2(.62, .06)), g(p, e, e + vec2(-.02, .66)))); }
+  if (kind > 5.5) p.y = -p.y; return min(g(p, vec2(0., 1.05), vec2(0., -1.05)), g(vec2(abs(p.x), p.y), vec2(0., -1.05), vec2(.55, -.48)));
+}
+void main() {
+  vec2 p = (uv - .5) * 3.2; float d = shape(p + (N(p * .22 + t * .07).rg - .5) * .07), core = smoothstep(thick, thick * .55, d), halo = exp(-max(d - thick, 0.) * 5.) * glow, near = exp(-length(p - comet) * 2.4), hot = smoothstep(thick, 0., d);
+  vec3 c = paint * (core * .75 + halo * .75 + near * (core + halo) * 1.3) + core * hot * mix(paint, vec3(1.), .7) * (.35 + near) * glow; gl_FragColor = vec4(c, clamp(core * .8 + halo * .25, 0., 1.)) * fade * smoothstep(1.6, 1.2, max(abs(p.x), abs(p.y)));
+}`],
+  // A spell in flight. It was photographed flying to the right, on black
+  spell: [Flat, `varying vec2 uv; uniform float cell, fade; void main() { vec3 c = texture2D(pic, vec2((clamp(uv.x, .01, .99) + cell) * .25, uv.y)).rgb; gl_FragColor = vec4(c * smoothstep(.5, .14, length((uv - vec2(.60, .5)) * vec2(uv.x > .6 ? 1.25 : .82, 1.))) * fade, 0.); }`],
+  // A bubble of hexagons
+  shield: [Flat, `varying vec2 uv; uniform vec3 paint; uniform float age;
+void main() {
+  vec2 p = (uv - .5) * 2.24; float r = length(p), z = sqrt(max(1. - r * r, 0.)); vec2 u = p / (z + .6) * 5., k = vec2(1., 1.7320508), a = mod(u, k) - k * .5, b = mod(u - k * .5, k) - k * .5, g = abs(dot(a, a) < dot(b, b) ? a : b);
+  float edge = smoothstep(.41, .5, max(dot(g, k * .5), g.x)), wave = exp(-pow(length(p - vec2(0., -1.)) - age * 3.2, 2.) * 9.), in_ = smoothstep(1., .985, r), rim = pow(r, 7.) * in_; float power = pow(1. - age, 1.4);
+  gl_FragColor = vec4(paint * (edge * (.16 + wave * 1.9) * in_ + rim * 1.1 + wave * .3 * in_ + exp(-max(r - 1., 0.) * 26.) * (1. - in_) * .8) * power * 1.5, in_ * .10 * power);
+}`],
+  // Glowing lines: everything you draw, and every spark
+  line: [`attribute vec4 a, b, c; uniform vec2 screen; varying vec4 ends, ink, at; void main() { at = a; ends = b; ink = c; gl_Position = vec4(a.xy / screen * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`,
+    `varying vec4 ends, ink, at; void main() { vec2 p = at.xy - ends.xy, v = ends.zw - ends.xy; float d = length(p - v * clamp(dot(p, v) / max(dot(v, v), .0001), 0., 1.)) / at.z, core = smoothstep(.36, .12, d), halo = pow(max(1. - d, 0.), 2.6);
+  gl_FragColor = vec4((mix(ink.rgb, vec3(1.), core * at.w) * core + ink.rgb * halo * .6) * ink.a, 0.); }`],
+  // Soft light and smoke
+  puff: [`attribute vec4 a, b; uniform vec2 screen; uniform float ratio; varying vec4 ink; varying float seed; void main() { ink = b; seed = a.w; gl_PointSize = a.z * ratio; gl_Position = vec4(a.xy / screen * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`,
+    `varying vec4 ink; varying float seed; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (seed < 0.) { gl_FragColor = vec4(ink.rgb * pow(max(1. - r, 0.), 2.4), 0.); return; }
+  float n = N(q * .36 + seed).r * .65 + N(q * .9 + seed * 1.7).g * .35; gl_FragColor = ink * smoothstep(1., .25, r + (n - .5) * 1.5) * smoothstep(1., .7, r); }`],
+};
+
+let gl, tools, art, corner, stream, far;
+function prepare() {
+  gl = pad.getContext('webgl2', plain) ?? pad.getContext('webgl', plain);
+  if (!gl) throw new Error('no WebGL');
+  gl.brightest = gl.MAX ?? gl.getExtension('EXT_blend_minmax')?.MAX_EXT ?? gl.FUNC_ADD;
+  const make = {};
+  for (const [name, [corners, colour]] of Object.entries(recipes)) {
+    const id = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, corners], [gl.FRAGMENT_SHADER, Start + colour]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getShaderInfoLog(s)); gl.attachShader(id, s); }
+    ['a', 'b', 'c'].forEach((a, i) => gl.bindAttribLocation(id, i, a));
+    gl.linkProgram(id);
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getProgramInfoLog(id));
+    gl.useProgram(id); gl.uniform1i(gl.getUniformLocation(id, 'noise'), 0); gl.uniform1i(gl.getUniformLocation(id, 'pic'), 1);
+    make[name] = { id, at: {} };
+  }
+  const picture = (name, wrap = gl.CLAMP_TO_EDGE) => {
+    const p = { id: gl.createTexture(), ready: false }, img = new Image();
+    img.onload = () => { bind(p); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); smooth(wrap); p.ready = true; };
+    img.src = `art/${name}.webp?my3aavfq`;
+    return p;
+  };
+  corner = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  stream = gl.createBuffer(); gl.enableVertexAttribArray(0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  art = { noise: picture('noise', gl.REPEAT), arena: picture('arena'), spells: picture('spells'), wizards: [picture('wizard0'), picture('wizard1')] };
+  far = { id: gl.createTexture(), frame: gl.createFramebuffer(), w: 0, h: 0, ready: true };
+  tools = make;
+}
+const plain = { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' };
+const bind = (p, slot = 1) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, p.id); };
+const smooth = wrap => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, wrap], [gl.TEXTURE_WRAP_T, wrap]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
+
+let wide = 1, high = 1, before = 0, frames = -90, took = 0, ratio = Math.min(devicePixelRatio || 1, 2.5);
+function use(name, values) {
+  const p = tools[name]; gl.useProgram(p.id);
+  for (const [k, v] of Object.entries({ screen: [wide, high], t: before % 1000, ...values })) {
+    if (!(k in p.at)) p.at[k] = gl.getUniformLocation(p.id, k);
+    if (p.at[k]) v.length ? gl[`uniform${v.length}fv`](p.at[k], v) : gl.uniform1f(p.at[k], v);
+  }
+}
+function put(name, rect, values = {}, pic) {
+  if (pic && !pic.ready) return;
+  if (pic) bind(pic);
+  use(name, { rect, turn: 0, ...values });
+  gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+/** Draws numbers in groups of four: points with two groups each, or triangles with three. */
+function pour(name, list, groups, values) {
+  if (!list.length) return;
+  use(name, values); gl.bindBuffer(gl.ARRAY_BUFFER, stream); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW);
+  for (let i = 0; i < groups; i++) { gl.vertexAttribPointer(i, 4, gl.FLOAT, false, groups * 16, i * 16); gl.enableVertexAttribArray(i); }
+  gl.drawArrays(groups === 2 ? gl.POINTS : gl.TRIANGLES, 0, list.length / groups / 4);
+  for (let i = 1; i < groups; i++) gl.disableVertexAttribArray(i);
+}
+function stroke(list, x0, y0, x1, y1, r, c, bright, white = .8) {
+  const long = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / long * r, uy = (y1 - y0) / long * r;
+  for (const [e, s] of [[0, 1], [0, -1], [1, 1], [1, 1], [0, -1], [1, -1]])
+    list.push(e ? x1 + ux - uy * s : x0 - ux - uy * s, e ? y1 + uy + ux * s : y0 - uy + ux * s, r, white, x0, y0, x1, y1, ...c, bright);
+}
+
+/** Bits of light and smoke. Lines are sparks; 'glow' and 'smoke' are soft. */
+function burst(x, y, n, c, speed, { kind = 'spark', life = .8, size = 7, spread = 6, fall = 260, drag = 1.6, up = 0, white = .6, to } = {}) {
+  for (let i = 0; i < n && bits.length < 420; i++) { const a = any(0, 6.283), v = speed * Math.sqrt(Math.random()); bits.push({ kind, x: x + any(-spread, spread), y: y + any(-spread, spread), vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, age: 0, life: life * any(.5, 1.2), size: size * any(.6, 1.3), c, fall, drag, white, to, seed: any(0, 9) }); }
+}
+const light = (c, k) => { look.flash = look.flash.map((v, i) => Math.max(v, c[i] * k)); wizards[look.side].light = Math.max(wizards[look.side].light, k); };
+const stones = [[.326, .167], [.676, .167]], eyes = [[.548, .414], [.448, .417]], tall = 1276 / 900;
+const stone = (i = look.side) => { const w = wizards[i]; return [w.x + (stones[i][0] - .5) * w.w, w.y + stones[i][1] * w.w * tall]; };
+const heart = () => { const w = wizards[look.side]; return [w.x, w.y + .52 * w.w * tall]; };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const shake = k => calm || pad.animate({ transform: ['none', `translate(${-9 * k}px,${5 * k}px)`, `translate(${8 * k}px,${-6 * k}px)`, `translate(${-5 * k}px,${3 * k}px)`, 'none'] }, 280);
+
+/** This phone holds the wand of one of the two wizards. */
+function become(side) {
+  look.side = side; wizards[side].hit = 0; light(sides[side], .5);
+  if (tools) burst(...stone(), 40, sides[side], 260);
+}
+function cheer() {
+  const [x, y] = stone(); light(gold, .9); burst(x, y, 60, gold, 420, { life: 1.3, up: 120 });
+}
+
+/** What just happened, in light. */
+function react(m) {
+  if (!tools) return;
+  const c = rgb(paint[m.shape] ?? '#9fb4ff'), [x, y] = stone(), it = coming.find(s => s.id === m.id), [hx, hy] = heart(), me = wizards[look.side], from = it ? flight(it) : [hx, hy - 60];
+  if (['Block', 'Perfect', 'Hit', 'Late'].includes(m.fx)) coming = coming.filter(s => s !== it);
+  switch (m.fx) {
+    case 'Launch': look.gather = 0; look.ink = c; look.lift = 1; me.kick = 1; light(c, .8); leaving.push({ shape: m.shape, at: clock() }); burst(x, y, 46, c, 420, { up: 160 }); burst(x, y, 1, c.map(v => v * .5), 0, { kind: 'glow', size: 260, life: .4, fall: 0 }); break;
+    case 'Charging': look.gather = clock() + 1.2; look.ink = c; break;
+    case 'Block': shield = { at: clock(), c: [.45, .75, 1] }; light([.4, .7, 1], .7); burst(from[0], from[1], 40, c, 360); shake(.4); break;
+    case 'Perfect': shield = { at: clock(), c: gold }; light(gold, 1.3); burst(from[0], from[1], 90, gold, 620, { life: 1.2 }); leaving.push({ shape: m.shape, at: clock() }); shake(.6); break;
+    case 'Hit': case 'Late': look.hurt = page.page === 'learn' ? .4 : m.fx === 'Hit' ? 1 : .6; me.hit = page.page === 'learn' ? .5 : 1; light(c, .6); burst(hx, hy, 60, c, 480); burst(hx, hy, 7, c.map(v => v * .22 + .03), 90, { kind: 'smoke', size: 190, life: 1.1, fall: -60 }); shake(1.2); break;
+    case 'Wrong': look.hurt = Math.max(look.hurt, .35); shake(.5); break;
+    case 'Fizzle': look.ink = [.42, .42, .55]; look.lift = -1; burst(x, y, 8, [.20, .20, .27], 70, { kind: 'smoke', size: 120, life: 1.3, fall: -70 }); break;
+    case 'NoMana': look.dry = 1; look.lift = -1; look.ink = [.4, .45, 1]; break;
+    case 'Fight': light(sides[look.side], 1); burst(x, y, 40, sides[look.side], 420); break;
+    case 'Ready': light(sides[look.side], .8); burst(x, y, 30, sides[look.side], 300); break;
+    case 'Learned': case 'RoundOver': case 'MatchOver': cheer(); look.party = clock() + (m.fx === 'RoundOver' ? 1.4 : 4); break;
+    case 'Lost': look.gone = clock() + 2.4; break;
+  }
+}
+
+/** Where a spell that is coming at you is by now: it grows out of the top of the screen. */
+function flight(s) {
+  const k = clamp(1 - (s.at - clock()) / s.time), [hx, hy] = heart(), e = k * k;
+  return [hx + Math.sin(k * 5 + s.id) * 26 * (1 - k), mix(-90, hy, e), mix(90, 330, e), k];
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  const now = clock(), gone = now - before, dt = Math.min(gone, .05), ease = r => 1 - Math.exp(-dt * r); before = now;
+  if (!tools || gl.isContextLost()) return;
+  if (gone < .1 && ++frames > 0 && (took += gone, frames === 60)) { if (took / frames > 1 / 42 && ratio > 1.25) ratio = Math.max(1.25, ratio * .8); frames = took = 0; } // easier for a slow phone
+  wide = pad.clientWidth || 1; high = pad.clientHeight || 1;
+  const w = Math.round(wide * ratio), h = Math.round(high * ratio), px = .75 / ratio, base = pad.getBoundingClientRect();
+  if (pad.width !== w || pad.height !== h) { pad.width = w; pad.height = h; }
+  const box = e => { const r = e.getBoundingClientRect(); return [r.left - base.left, r.top - base.top, r.width, r.height]; };
+  const start = !$('start').hidden, at = start ? 'start' : page.page, learn = at === 'learn', duel = at === 'duel', mine = sides[look.side], me = wizards[look.side];
+
+  // Everything that fades or follows
+  if (art.arena.ready && art.noise.ready) look.seen = Math.min(1, look.seen + dt * 1.6);
+  look.flash = look.flash.map(v => v * (1 - ease(4.5))); look.dry = look.dry * (1 - ease(3));
+  const weak = duel && look.hp < .3 ? .32 + .2 * Math.sin(now * 5) : 0, lost = now < look.gone;
+  look.hurt = Math.max(weak, look.hurt * (1 - ease(2.6)));
+  look.dim = mix(look.dim, lost ? .55 : learn ? .34 : at === 'start' ? .18 : .06, ease(4)); look.low = mix(look.low, duel ? .3 : .55, ease(4));
+  for (const k of ['hp', 'mana']) look[k + 'Was'] = look[k] > look[k + 'Was'] ? look[k] : Math.max(look[k], look[k + 'Was'] - dt * .45);
+  look.hpNow = mix(look.hpNow ?? 1, look.hp, ease(18)); look.manaNow = mix(look.manaNow ?? 1, look.mana, ease(12));
+  const sway = sensing ? [clamp(up[0] * 1.2, -1, 1), clamp((up[1] - .3) * .9, -1, 1)] : [Math.sin(now * .35), Math.sin(now * .27) * .6]; look.lean = look.lean.map((v, i) => mix(v, sway[i], ease(5)));
+  coming = coming.filter(s => now < s.at + .3); leaving = leaving.filter(s => now < s.at + .7);
+  const next = coming.reduce((a, s) => Math.max(a, flight(s)[3]), 0), foe = coming.length ? rgb(paint[coming[0].shape]) : [0, 0, 0]; look.warn = look.warn.map((v, i) => mix(v, foe[i] * (.25 + .75 * next), ease(9)));
+
+  // Where the wizards stand: both of them on the first page, later your own between the name and the buttons
+  const lowTop = box($('low'))[1], logo = box($('start').children[0]), words = box($('start').children[2]);
+  wizards.forEach((z, i) => {
+    let goal, seen = 1;
+    if (start) { const tallNow = (words[1] - logo[1] - logo[3] + 70) / .62, ww = clamp(tallNow / tall, wide * .5, wide * .92); goal = [wide * (i ? .73 : .27), logo[1] + logo[3] - 26 - .09 * ww * tall, ww]; }
+    else { const top = duel ? 104 : 84, room = lowTop - top, ww = clamp(room / .52 / tall, wide * .7, wide * 1.3), hh = ww * tall; goal = [wide / 2 + (i ? .03 : -.03) * ww, top + Math.max((room - .52 * hh) / 2, 0) - .10 * hh, ww]; seen = i === look.side ? 1 : 0; }
+    if (!z.w) [z.x, z.y, z.w] = goal; else { const k = ease(5); z.x = mix(z.x, goal[0], k); z.y = mix(z.y, goal[1], k); z.w = mix(z.w, goal[2], k); }
+    z.seen = clamp(z.seen + (art.wizards[i].ready && seen ? dt * .9 : -dt * 1.8)); z.hit *= 1 - ease(4); z.kick *= 1 - ease(7); z.light *= 1 - ease(5);
+  });
+  if (now > look.blink + .13) look.blink = now + any(1.5, 5);
+  const shut = now > look.blink ? 1 : 0, [sx, sy] = stone();
+
+  // The courtyard, small, then stretched over the screen
+  const fw = Math.round(wide * 1.15), fh = Math.round(high * 1.15);
+  bind(far); if (far.w !== fw || far.h !== fh) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, fw, fh, 0, gl.RGB, gl.UNSIGNED_BYTE, null); smooth(gl.CLAMP_TO_EDGE); far.w = fw; far.h = fh; gl.bindFramebuffer(gl.FRAMEBUFFER, far.frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, far.id, 0); }
+  bind(art.noise, 0); bind(art.arena); gl.bindFramebuffer(gl.FRAMEBUFFER, far.frame); gl.viewport(0, 0, fw, fh); gl.clearColor(.027, .039, .11, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  put('sky', [0, 0, wide, high], { lean: look.lean.map((v, i) => v * [1, .5][i]), lamp: [sx / wide, sy / high], mine, flash: look.flash, warn: look.warn, seen: look.seen, dim: look.dim, low: look.low, hurt: look.hurt }, art.arena);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); put('whole', [0, 0, wide, high], {}, far);
+
+  // Wizards, lit by their own staff
+  const glow = start ? .8 : .35 + look.manaNow * .55 + (now < look.gather ? .5 : 0);
+  wizards.forEach((z, i) => { if (z.seen > 0) { const k = 1 + z.kick * .05, ww = z.w * k; put('wizard', [z.x - ww / 2 + look.lean[0] * -9, z.y - z.kick * 16 + look.lean[1] * -5, ww, ww * tall], { stone: stones[i], eyes: eyes[i], mine: sides[i], seen: z.seen * look.seen, glow: glow + z.light * .35, shut, hit: z.hit, light: z.light, foot: [-70, 60].map(v => ((start ? words[1] - 50 : lowTop) + v - z.y) / (z.w * tall)), dim: learn ? .15 : lost ? .5 : 0 }, art.wizards[i]); } });
+  if (shield) { const age = (now - shield.at) / .9, [x, y] = heart(), r = Math.min(wide * .56, 300); if (age >= 1) shield = null; else put('shield', [x - r * 1.12, y - r * 1.12, r * 2.24, r * 2.24], { paint: shield.c, age }); }
+
+  // Spells, going and coming
+  for (const s of leaving) { const k = (now - s.at) / .7, z = mix(150, 330, k) ; put('spell', [sx - z * .6 , mix(sy, -z, k * k) - z / 2, z, z], { turn: -Math.PI / 2, cell: shapes.indexOf(s.shape), fade: clamp(.25 + k * 3) * clamp((1 - k) * 4) }, art.spells); }
+  for (const s of coming) { const [x, y, z, k] = flight(s); put('spell', [x - z * .5, y - z / 2, z, z], { turn: Math.PI / 2, cell: shapes.indexOf(s.shape), fade: clamp(k * 6) * (now > s.at ? clamp(1 - (now - s.at) / .3) : 1) }, art.spells); if (Math.random() < .6) burst(x, y, 1, rgb(paint[s.shape]), 60, { life: .5, fall: -80 }); }
+
+  // Frames behind the buttons, cards and bars
+  const fade = clamp((now - look.since) / .35);
+  for (const e of document.getElementsByClassName('plate')) {
+    const [x, y, ww, hh] = box(e); if (!ww) continue;
+    const photo = +(e.dataset.photo ?? -1), field = e.tagName === 'INPUT', button = e.tagName === 'BUTTON';
+    put('plate', [x - 16, y - 16, ww + 32, hh + 32], { px, press: button && e.matches(':active') ? 1 : e.classList.contains('on') ? .55 : 0, solid: e.classList.contains('main'), carved: field, photo, can: e.classList.contains('can'), fill: e.fill ?? 1, tint: photo >= 0 ? rgb(paint[shapes[photo]]).map(v => v * (e.classList.contains('can') ? .8 : .25)) : field && document.activeElement === e ? [.5, .4, .2] : [.03, .05, .12], fade: start ? look.seen : fade }, art.spells);
+  }
+  for (const [e, c] of [['hp', look.side ? [1, .12, .17] : [.10, .47, 1]], ['mana', [.32, .30, 1]]]) { const b = box($(e)); if (b[2]) put('bar', b, { paint: c, fill: look[e + 'Now'], was: look[e + 'Was'], wide: b[2] / b[3], px: px / b[3] * 1.4, blink: e === 'mana' ? look.dry : 0 }); }
+
+  // The shape to copy, with a comet that shows the way
+  const f = box($('figure')), radius = Math.min(f[2], f[3]) * .42, fx = f[0] + f[2] / 2, fy = f[1] + f[3] / 2;
+  if (learn && radius) {
+    const name = page.shape + (page.block ? 'Block' : ''), lap = (now - look.since) % 2.4, k = clamp(lap / 1.6), head = along(paths[name], k * k * (3 - 2 * k)), c = rgb(paint[page.shape]), z = radius * 3.2, on = lap < 1.6;
+    put('sign', [fx - z / 2, fy - z / 2, z, z], { kind: shapes.indexOf(page.shape) + (page.block ? 4 : 0), thick: .085, glow: held ? .5 : 1, fade: fade * (held ? .55 : 1), paint: c, comet: on && !held ? head : [9, 9] });
+    if (on && !held) { const [hx, hy] = [fx + head[0] * radius, fy + head[1] * radius]; burst(hx, hy, 2, c.map(v => mix(v, 1, .4)), 50, { life: .55, fall: 60, spread: 3 }); burst(hx, hy, 1, c.map(v => mix(v, 1, .5)), 0, { kind: 'glow', size: 54, life: .07, fall: 0, spread: 0 }); }
+  }
+
+  // Your drawing: over the shape to copy if there is one, else in the middle of the screen
+  const lines = [], soft = [];
+  if (held) { look.ink = mine; look.lift = 0; look.freed = now; }
+  const old = now - look.freed, last = look.lift > 0 ? .55 : .9;
+  if (trail.length > 1 && old < last) {
+    const copy = learn && !page.block, lo = [0, 1].map(c => Math.min(...trail.map(p => p[c]))), hi = [0, 1].map(c => Math.max(...trail.map(p => p[c]))), mid = lo.map((v, c) => (v + hi[c]) / 2);
+    look.mid = held && trail.length < 4 ? mid : (look.mid ?? mid).map((v, c) => mix(v, mid[c], ease(8)));
+    if (held || !look.pen) {
+      const s = copy ? radius * 4.4 : Math.min(wide * .75, wide * .8 / Math.max(hi[0] - lo[0], .01), high * .5 / Math.max(hi[1] - lo[1], .01)), first = paths[page.shape]?.[0];
+      look.pen = [copy ? fx + first[0] * radius : learn ? fx : wide / 2 - look.mid[0] * s, copy ? fy + first[1] * radius : learn ? fy : (lowTop + 96) / 2 - look.mid[1] * s, s];
+    }
+    const [ox, y0, s] = look.pen, oy = y0 + (look.lift > 0 ? -1900 : look.lift < 0 ? 260 : 0) * old * old;
+    const skip = Math.ceil(trail.length / 240), pts = trail.filter((_, i) => i % skip === 0 || i === trail.length - 1).map(p => [ox + p[0] * s, oy + p[1] * s]), bright = clamp(1 - old / last) * (look.lift > 0 ? 1.7 : 1), thin = held ? 1 : look.lift > 0 ? 1.25 : 1 - old * .4;
+    for (let i = 1; i < pts.length; i++) stroke(lines, ...pts[i - 1], ...pts[i], 25 * thin * (.55 + .45 * i / pts.length), look.ink, bright);
+    if (held) { const [x, y] = pts.at(-1); if (trail.length !== look.count) { look.count = trail.length; burst(x, y, 2, mine, 110, { life: .6, fall: 120, spread: 3 }); } soft.push(x, y, 120, -1, ...mine, 0, x, y, 40, -1, 1, 1, 1, 0); }
+    else if (look.lift > 0 && Math.random() < .8) { const [x, y] = pts[Math.floor(Math.random() * pts.length)]; burst(x, y, 2, look.ink, 90, { up: 260, life: .6, fall: 0 }); }
+  }
+  gl.blendEquation(gl.brightest); pour('line', lines, 3); gl.blendEquation(gl.FUNC_ADD);
+
+  // Embers all the time, and what a gathering or a victory adds to them
+  if (Math.random() < dt * 9) burst(any(0, wide), high + 5, 1, Math.random() < .5 ? [1, .5, .15] : mine, 20, { up: any(40, 110), life: 5, size: 5, fall: -6, drag: .1, spread: 0, white: .15 });
+  if (now < look.gather && !held) for (let i = 0; i < 3; i++) { const a = any(0, 6.283), r = any(90, 190); bits.push({ kind: 'spark', x: sx + Math.cos(a) * r, y: sy + Math.sin(a) * r, vx: 0, vy: 0, age: 0, life: .5, size: 7, c: look.ink, fall: 0, drag: 0, to: [sx, sy], seed: 1 }); }
+  if (now < look.party && Math.random() < .7) burst(any(.1, .9) * wide, any(.1, .5) * high, 9, Math.random() < .7 ? gold : mine, 260, { life: 1.4 });
+  if (held && finger) { const k = .5 + .5 * Math.sin(now * 6); soft.push(...finger, 190 + 20 * k, -1, ...mine.map(v => v * .5), 0); }
+  soft.push(sx + look.lean[0] * -9, sy + look.lean[1] * -5, 130 + 200 * me.light, -1, ...mine.map(v => v * (.25 + .3 * me.light) * me.seen * look.seen * (start ? 0 : 1)), 0);
+
+  const sparks = [];
+  bits = bits.filter(b => (b.age += dt) < b.life);
+  for (const b of bits) {
+    const k = 1 - b.age / b.life, slow = Math.exp(-b.drag * dt);
+    if (b.to) { const g = b.age / b.life; b.vx = (b.to[0] - b.x) * (3 + 14 * g); b.vy = (b.to[1] - b.y) * (3 + 14 * g); }
+    b.vx *= slow; b.vy = b.vy * slow + b.fall * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.kind === 'spark') stroke(sparks, b.x - b.vx * .028, b.y - b.vy * .028, b.x, b.y, b.size, b.c, Math.min(1, k * 1.8), b.white);
+    else if (b.kind === 'glow') soft.push(b.x, b.y, b.size, -1, ...b.c.map(v => v * k), 0);
+    else { const o = k * Math.min(1, b.age * 6) * .55; soft.push(b.x, b.y, b.size * (1.5 - k * .7), b.seed, ...b.c.map(v => v * o), o); }
+  }
+  pour('puff', soft, 2, { ratio }); pour('line', sparks, 3);
+}
+try { prepare(); } catch (e) { console.error(e); tools = null; document.documentElement.classList.add('plain'); }
+pad.addEventListener('webglcontextlost', e => { e.preventDefault(); tools = null; });
+pad.addEventListener('webglcontextrestored', prepare);
+
+// ---- the wand
+
+const round = v => Math.round(v * 1e4) / 1e4;
+let right, rise, ahead;        // the wall in front of the wand: its right, its up and its middle, in the phone's own axes
+function face() {
+  const [x, , z] = up, n = Math.hypot(x, z);
+  right = n > 0.3 ? [z / n, 0, -x / n] : [1, 0, 0]; // pointing at the ceiling, the phone's own right has to do
+  rise = [-right[2], 0, right[0]];
+  ahead = [0, 1, 0];
+}
+/** Where a direction that stays put in the room goes in the phone's axes, when the phone turns by w (rad/s) for dt. */
+function stay(v, w, dt) {
+  const a = Math.hypot(...w) * dt;
+  if (a < 1e-7) return v;
+  const [x, y, z] = w.map(c => -c * dt / a), c = Math.cos(a), s = Math.sin(a), d = (x * v[0] + y * v[1] + z * v[2]) * (1 - c);
+  return [v[0] * c + (y * v[2] - z * v[1]) * s + x * d, v[1] * c + (z * v[0] - x * v[2]) * s + y * d, v[2] * c + (x * v[1] - y * v[0]) * s + z * d];
+}
+function move(x, y, roll) {
+  send({ t: 'm', d: [round(x - tip[0]), round(y - tip[1]), round(roll)] });
+  tip = [round(x), round(y)];
+  trail.push([x, y, performance.now()]);
+}
+let swing = 0, aimed = 0;
+function rotate(w, dt) {
+  sensing = true;
+  dt = Math.min(dt, 0.05);
+  up = stay(up, w, dt);
+  if (held) {
+    [right, rise, ahead] = [right, rise, ahead].map(v => stay(v, w, dt));
+    const r = right[1], u = rise[1], side = Math.hypot(r, u), k = side > 1e-6 ? Math.atan2(side, ahead[1]) / side : 1;
+    return move(r * k, -u * k, w[1] * dt);
+  }
+  // Between spells the staff follows the phone: up and down as it points, sideways only for a moment.
+  swing = (swing - (w[0] * up[0] + w[1] * up[1] + w[2] * up[2]) * dt) * (1 - dt * 1.2);
+  if (performance.now() - aimed > 50) { aimed = performance.now(); send({ t: 'aim', d: [round(swing), round(-Math.asin(Math.max(-1, Math.min(1, up[1]))))] }); }
+}
+function gravity(x, y, z) {
+  const n = Math.hypot(x, y, z);
+  if (held || n < 5) return;   // while drawing, acceleration is mostly your arm; the gyroscope keeps track by itself
+  up = up.map((v, i) => v * 0.8 + [x, y, z][i] / n * 0.2);
+  const m = Math.hypot(...up) || 1;
+  up = up.map(v => v / m);
+  const steep = up[1] > 0.88 && page.page !== 'duel';
+  if (steep !== tilted) { tilted = steep; if (steep) say('', 'Tip the phone forward, so that its top points at the screen'); else if (/^Tip the/.test($('hint').textContent)) $('hint').textContent = ''; }
+}
+let tilted = false;
+
+function startSensors() {
+  const fallback = () => addEventListener('devicemotion', e => {
+    const a = e.accelerationIncludingGravity, r = e.rotationRate, k = Math.PI / 180, g = window.DeviceMotionEvent?.requestPermission ? -1 : 1; // iPhones count gravity the other way round
+    if (a?.x != null) gravity(a.x * g, a.y * g, a.z * g);
+    if (r?.alpha != null) rotate([r.alpha * k, r.beta * k, r.gamma * k], e.interval > 1 ? e.interval / 1000 : e.interval);
+  });
+  if (!('Gyroscope' in window && 'Accelerometer' in window)) return fallback();
+  try {
+    const gyro = new Gyroscope({ frequency: 60 }), acc = new Accelerometer({ frequency: 60 });
+    let last = 0, failed = false;
+    gyro.onreading = () => { if (last) rotate([gyro.x, gyro.y, gyro.z], (gyro.timestamp - last) / 1000); last = gyro.timestamp; };
+    acc.onreading = () => gravity(acc.x, acc.y, acc.z);
+    gyro.onerror = acc.onerror = () => { if (!failed) { failed = true; gyro.stop(); acc.stop(); fallback(); } };
+    gyro.start(); acc.start();
+  } catch { fallback(); }
+}
+
+let finger, touched, still = 'No movement from this phone, so draw with your finger';
+pad.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // no magnifying glass on iPhones
+pad.onpointerdown = e => {
+  if (held && !sensing) return move(...tip, 1.2); // a second finger stands for a turn of the wrist
+  if (held || ws?.readyState !== 1) return;
+  pad.setPointerCapture(e.pointerId);
+  held = true; finger = touched = [e.clientX, e.clientY]; tip = [0, 0]; trail = []; face();
+  send({ t: 'down' });
+};
+pad.onpointermove = e => {
+  if (!held || !pad.hasPointerCapture(e.pointerId)) return;
+  finger = [e.clientX, e.clientY];
+  if (!sensing) move((e.clientX - touched[0]) / 400, (e.clientY - touched[1]) / 400, 0); // no motion sensor: draw with the finger
+};
+pad.onpointerup = pad.onpointercancel = () => { if (held) { held = false; send({ t: 'up' }); } };
+draw();
+
+const stayAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('start').hidden) stayAwake(); });
+$('start').onsubmit = async e => {
+  e.preventDefault();
+  $('name').blur(); memory.set('duelName', $('name').value.trim());
+  const allowed = window.DeviceMotionEvent?.requestPermission?.(); // iPhones ask first, and only right after a touch
+  $('start').hidden = true; look.since = clock();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  stayAwake();
+  const answer = await allowed?.catch(() => 'denied');
+  if (answer === 'denied') still = 'This phone keeps its movement to itself, so draw with your finger. To use it as a wand, quit the browser, scan the code again and choose Allow';
+  startSensors(); await near;
+  if (location.hash.length > 8) connect(); else say('', 'Open the game on a computer and scan the code that it shows');
+  setTimeout(() => { if (!sensing && page.page !== 'duel') say('', still); }, 2500);
+};
+</script>
+</body>
+</html>
