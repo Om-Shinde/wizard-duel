@@ -46,7 +46,7 @@ Object.assign(recipes, {
 export class Hud {
   /** box: the element that holds the words. ask(word): what the player wants of the rules. settings: hints, volume, muted, level … kept by main.js. */
   constructor(gfx, stage, box, settings, ask) {
-    Object.assign(this, { gfx, stage, box, settings, ask, words: [], ghost: [1, 1], open: 0, now: 0, mouse: [-1, -1], click: false, keys: new Set(), online: false, trouble: '', note: '', noteUntil: 0, code: null, shown: null, small: false, silent: true });
+    Object.assign(this, { gfx, stage, box, settings, ask, words: [], ghost: [1, 1], open: 0, now: 0, mouse: [-1, -1], click: false, keys: new Set(), online: false, trouble: '', crawls: false, note: '', noteUntil: 0, code: null, shown: null, small: false, silent: true });
     this.pen = document.createElement('canvas').getContext('2d'); this.sizes = new Map(); const gl = gfx.gl; this.logo = null; this.codeTex = gl.createTexture();
     addEventListener('pointermove', e => { this.mouse = [e.clientX, e.clientY]; }); addEventListener('click', e => { this.mouse = [e.clientX, e.clientY]; this.click = true; }); addEventListener('keydown', e => { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { this.keys.add(e.key.toLowerCase()); if (e.key === ' ') e.preventDefault(); } });
   }
@@ -86,7 +86,7 @@ export class Hud {
     if (this.open <= 0 || !this.shown) return; const k = this.small ? .66 : 1, un = ease(this.open), x = this.mid, y = this.small ? 262 : this.half + 494; this.gfx.bind('tMaskA', this.codeTex); this.paint('hudScroll', x - 270 * k, y - 330 * k, 540 * k, 660 * k, { N: this.shown.length, Open: Math.max(un, .02) }); this.gfx.bind('tMaskA', this.gfx.tex.tMaskA);
     if (this.small && this.open < 1) return; const o = { alpha: (un - .86) * 7.2, shadow: false }, second = s.f[0].here || s.f[1].here;
     if (this.small) return this.within(this.playing ? 'Lost your phone? Scan again' : 'Second wizard? Scan here', x, y - 248 * k, 25, 375 * k, Ink, o);
-    this.within(second ? 'Second wizard, scan here' : 'Scan with your phone’s camera', x, y - 246, 33, 390, Ink, o); this.within('Your phone becomes the wand. Nothing to install.', x, y + 226, 21, 392, Ink, o); this.within('If it asks to use motion, choose Allow.', x, y + 250, 20, 392, Ink, o);
+    this.within(second ? 'Second wizard, scan here' : 'Scan with your phone’s camera', x, y - 246, 33, 390, Ink, o); this.within('Your phone becomes the wand. Same Wi-Fi is best.', x, y + 226, 21, 392, Ink, o); this.within('If it asks to use motion, choose Allow.', x, y + 250, 20, 392, Ink, o);
   }
   drawBook(y) { Help.forEach(([shape, spell, block], i) => { const x = this.mid - 664 + i * 334, c = spellColor(shape); this.plate(x, y, 326, 84, { tint: dim(c, .5), notch: 10, glass: .8 }); this.sigil(shape, false, x + 48, y + 42, 19, c, .8); this.text(spell, x + 88, y + 27, 27, White); this.sigil(shape, true, x + 100, y + 59, 8.5, Gold, .3, 1, .16); this.text('block: ' + block, x + 120, y + 58, 19, Soft); }); }
   /** Who is standing there, and whether they are ready. */
@@ -139,7 +139,7 @@ export class Hud {
     if (s.phase === 'RoundOver' && !s.paused && st.winner >= 0) this.text(`${s.f[st.winner].name.toUpperCase()} TAKES THE ROUND`, m, this.low + 800, 52, mix(st.wizards[st.winner].color, White, .6), { align: .5, spacing: 200 });
     if (st.fightAge < 1.1) this.text('DUEL', m, 400, 170, Gold, { align: .5, bold: true, spacing: 200, alpha: (1.1 - st.fightAge) * 1.8, pop: 1 + .24 * st.fightAge }); if (s.phase === 'MatchOver') this.drawResults(s);
     if (this.playing && st.rally > 1) this.text(`RALLY ×${st.rally}`, m, 232, 34 + 5 * Math.min(st.rally, 8), Gold, { align: .5, bold: true, spacing: 160, alpha: 2.4 - st.rallyAge * 1.2, pop: 1 + .6 * Math.exp(-st.rallyAge * 9) });
-    const notice = front && this.free && !this.online ? this.trouble || 'Waking the magic…' : s.notice; if (notice && ((this.open <= 0 && !this.learning) || s.paused)) { const y = front ? this.half + 494 : s.paused ? this.half + 520 : this.low + 655, room = Math.min(this.measure(notice, 38), this.wide - 160); this.plate(m - room / 2 - 44, y - 40, room + 88, 80, { notch: 12 }); this.within(notice, m, y - 1, 38, room, White); }
+    const notice = front && this.free && this.crawls ? 'Slow picture? Turn on graphics acceleration in this browser’s settings' : front && this.free && !this.online ? this.trouble || 'Waking the magic…' : s.notice; if (notice && ((this.open <= 0 && !this.learning) || s.paused)) { const y = front ? this.half + 494 : s.paused ? this.half + 520 : this.low + 655, room = Math.min(this.measure(notice, 38), this.wide - 160); this.plate(m - room / 2 - 44, y - 40, room + 88, 80, { notch: 12 }); this.within(notice, m, y - 1, 38, room, White); }
     this.controls(s); for (let i = this.used; i < this.words.length; i++) { const w = this.words[i]; if (w.display !== 'none') w.e.style.display = w.display = 'none'; } document.body.style.cursor = this.hand ? 'pointer' : this.playing && !s.paused ? 'none' : 'default'; this.click = false; this.keys.clear(); this.gfx.now = null;
   }
 

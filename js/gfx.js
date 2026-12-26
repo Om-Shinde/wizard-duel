@@ -20,7 +20,7 @@ const flipped = m => dot(cross([m[0], m[1], m[2]], [m[4], m[5], m[6]]), [m[8], m
 const Units = { tRock: 0, tRockN: 1, tNoise: 2, tCloth: 3, tMaskA: 4, tMaskB: 5, tSoft: 6, tMirror: 7, tShadow: 8, tSolid: 9, tAir: 10, tPic: 11, tBloom: 12, tRays: 13, tNebula: 14, tClouds: 15, tMoon: 3 };
 const ShadowSize = 1024, Rows = 12;                       // numbers per instance
 /** How good it may look on this machine; the game steps down by itself when it gets slow. */
-export const Levels = [{ pixels: .55e6, soft: 0, mirror: .35, air: .4 }, { pixels: .95e6, soft: 0, mirror: .4, air: .5 }, { pixels: 1.5e6, soft: 2, mirror: .5, air: .5 }, { pixels: 2.2e6, soft: 4, mirror: .5, air: .5 }, { pixels: 3.8e6, soft: 4, mirror: .5, air: .5 }];
+export const Levels = [{ pixels: .36e6, soft: 0, mirror: .28, air: .4 }, { pixels: .55e6, soft: 0, mirror: .35, air: .4 }, { pixels: .95e6, soft: 0, mirror: .4, air: .5 }, { pixels: 1.5e6, soft: 2, mirror: .5, air: .5 }, { pixels: 2.2e6, soft: 4, mirror: .5, air: .5 }, { pixels: 3.8e6, soft: 4, mirror: .5, air: .5 }];
 
 export class Gfx {
   constructor(canvas) {
@@ -41,7 +41,7 @@ export class Gfx {
     this.tex = { tRock: this.texture(rock, { srgb: true, sharp: true }), tRockN: this.texture(rockN, { sharp: true }), tNoise: this.texture(noise), tCloth: this.texture(cloth, { sharp: true }), tMaskA: this.texture(a, { clamp: true }), tMaskB: this.texture(b, { clamp: true }), tSoft: this.texture(soft, { clamp: true }) };
     const names = Object.keys(recipes); for (let left = names.slice(), n = names.length; left.length;) { left = left.filter(k => !this.ready(k)); tell(.8 + .17 * (1 - left.length / n)); if (left.length) await new Promise(r => setTimeout(r, 15)); }
     this.block = gl.createBuffer(); this.scene = new Float32Array(184); this.blocks = [0, 1, 2].map(() => { const u = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, u); gl.bufferData(gl.UNIFORM_BUFFER, 184 * 4, gl.DYNAMIC_DRAW); return u; });
-    this.pools = { puff: this.pool(1100), line: this.pool(9000), many: this.pool(400) };
+    this.pools = { puff: this.pool(1100), line: this.pool(9000), ink: this.pool(4000), many: this.pool(400) };
     const sh = this.tex.tShadow = gl.createTexture(); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, sh); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, ShadowSize, ShadowSize); for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.shadowFrame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFrame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sh, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
     // The sky is painted once
@@ -118,7 +118,7 @@ export class Gfx {
     const d = this.scene, lamps = s.lamps.slice(0, Lamps); d.fill(0); d.set(VP, 0); d.set(MVP, 16); d.set([...e, s.time], 32); d.set([...m, s.moon], 36); d.set(s.fires, 40); lamps.forEach((l, i) => { d.set([...l.p, 1 / l.reach], 44 + i * 4); d.set([...l.c, l.w], 44 + Lamps * 4 + i * 4); });
     const o = 44 + Lamps * 8; d.set(s.mages[0], o); d.set(s.mages[1], o + 4); d.set([lamps.length, s.flash, 0, W], o + 8); d.set(r, o + 12); d.set(u, o + 16); d.set(f, o + 20); d.set([1 / W, 1 / H, tx, ty], o + 24);
     const put = (i, mirror, t) => { d[o + 10] = mirror; d[o + 24] = 1 / t.w; d[o + 25] = 1 / t.h; gl.bindBuffer(gl.UNIFORM_BUFFER, this.blocks[i]); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, d); }; put(0, 0, T.solid); put(1, 1, T.mirror); put(2, 0, T.air); const scene = i => gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.blocks[i]);
-    for (const k of ['puff', 'line', 'many']) { const p = this.pools[k], n = p.n; if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, p.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.data, 0, n * Rows); } }
+    for (const k of ['puff', 'line', 'ink', 'many']) { const p = this.pools[k], n = p.n; if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, p.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.data, 0, n * Rows); } }
     for (const k in this.tex) this.bind(k, this.tex[k]); this.now = null;
 
     // 1. The moon's shadows of all that moves
@@ -134,7 +134,7 @@ export class Gfx {
     if (T.draw.many) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.draw.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.solid.frame); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.draw.frame); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
 
     // 4. The air in front of it, and light on top
-    this.bind('tSolid', T.solid.tex); scene(2); this.pass(T.air, 'air', {}); this.over(); this.many('puff'); scene(0); this.bind('tAir', T.air.tex); this.pass(T.pic, 'join', {}); this.over(); this.many('line'); this.shapes(s); gl.disable(gl.BLEND);
+    this.bind('tSolid', T.solid.tex); scene(2); this.pass(T.air, 'air', {}); this.over(); this.many('puff'); scene(0); this.bind('tAir', T.air.tex); this.pass(T.pic, 'join', {}); this.over(); this.many('line'); this.ink(); this.shapes(s); gl.disable(gl.BLEND);
 
     // 5. The lens
     this.bind('tPic', T.pic.tex); let from = T.pic; T.down.forEach((t, i) => { this.bind('tPic', from.tex); this.pass(t, 'down', { Px: [1 / from.w, 1 / from.h, i ? 1e4 : 90] }); from = t; });
@@ -142,10 +142,14 @@ export class Gfx {
     this.bind('tBloom', T.up[0].tex); const mo = this.where(add(e, [0, -9866, 1628])), on = mo.z > 0 ? Math.max(0, Math.min(1, 1.6 - Math.hypot(mo.x - .5, mo.y - .5) * 1.6)) : 0; this.pass(T.rays, 'rays', { MoonAt: [mo.x, 1 - mo.y, on * .55] }); this.bind('tRays', T.rays.tex); this.bind('tPic', T.pic.tex);
     this.pass(null, 'final', { Film: [s.film.fringe, s.film.bloom, s.film.light, s.film.fade] });
   }
+  /** Milliseconds for one picture, waiting until each is really finished. */
+  time(stage, n = 6) { const gl = this.gl, dot = new Uint8Array(4), all = [], end = performance.now() + 500; for (let i = 0; i < n && performance.now() < end; i++) { const t = performance.now(); stage.tick(.001); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); all.push(performance.now() - t); } return all.sort((a, b) => a - b)[all.length >> 2]; }
   over() { const gl = this.gl; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-  many(kind) { const gl = this.gl, p = this.pools[kind]; if (!p.n) return; this.use(kind); gl.bindVertexArray(p.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.n); }
+  many(kind, look = kind) { const gl = this.gl, p = this.pools[kind]; if (!p.n) return; this.use(look); gl.bindVertexArray(p.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.n); }
   shapes(s) { const gl = this.gl; gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.empty); for (const c of s.cards) { this.use(c.kind, c.set); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } for (const b of s.balls) { this.use(b.kind, b.set); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }
-  lights(s) { this.over(); this.many('puff'); this.many('line'); this.shapes(s); }
+  lights(s) { this.over(); this.many('puff'); this.many('line'); this.ink(); this.shapes(s); }
+  /** Drawn lines: where two pieces overlap the brighter one counts, so that a line of many pieces is as even as one stroke. */
+  ink() { const gl = this.gl; gl.blendEquation(gl.MAX); this.many('ink', 'line'); gl.blendEquation(gl.FUNC_ADD); }
   sky() { const gl = this.gl; this.bind('tMoon', this.moonTex); this.use('sky'); gl.disable(gl.CULL_FACE); gl.depthMask(false); this.full(); gl.depthMask(true); this.bind('tCloth', this.tex.tCloth); }
 
   solid(x, mirror, shadow) {

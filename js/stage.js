@@ -20,10 +20,20 @@ const ice = (Tint, power, p = 'crystal') => ({ p, set: { Tint, Look: [power, 0, 
 const plain = (Tint, rough, metal) => ({ p: 'simple', two: true, set: { Tint, Look: [rough, metal, 0, 0], Flash: [0, 0, 0] } });
 const cloth = (Tint, Rim) => ({ p: 'cloth', two: true, set: { Tint, Rim, Look: [.1, 0, 0, 0], Flash: [0, 0, 0], Sway: [1, 0] } });
 
+/** A flowing line through the points of a hand's movement: corners stay, the angles between readings of the sensor go. */
+function smooth(points) {
+  const p = points.filter((a, i) => !i || len(sub(a, points[i - 1])) > .8), out = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 2] ?? p[i - 1], b = p[i - 1], c = p[i], d = p[i + 1] ?? c, n = clamp(Math.ceil(len(sub(c, b)) / 7), 1, 8);
+    for (let j = 1; j <= n; j++) { const t = j / n, t2 = t * t, t3 = t2 * t; out.push(b.map((_, x) => .5 * (2 * b[x] + (c[x] - a[x]) * t + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * t2 + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * t3))); }
+  }
+  return out;
+}
+
 export class Stage {
   /** sound(name, volume, pitch) is called for everything that can be heard. */
   constructor(gfx, sound) {
-    this.gfx = gfx; this.sound = sound; this.time = 0; this.sparks = []; this.puffs = []; this.beams = []; this.spikes = []; this.cards = []; this.texts = []; this.spells = []; this.trails = [[], []];
+    this.gfx = gfx; this.sound = sound; this.time = 0; this.sparks = []; this.puffs = []; this.beams = []; this.inks = []; this.spikes = []; this.cards = []; this.texts = []; this.spells = []; this.trails = [[], []];
     this.flashes = Array.from({ length: 6 }, () => ({ p: [0, 0, -3000], c: [1, 1, 1], age: 1, life: 1, power: 0 }));
     this.state = { phase: 'Ready', round: 1, left: 0, notice: '', lobby: true, computer: false, level: 'fair', demo: false, paused: false, rally: 0, f: [0, 1].map(() => ({ name: '', hp: 1, mana: 1, wins: 0, here: false, ready: false, beginner: false, charging: '', casts: 0, blocks: 0, perfects: 0, lesson: null })), s: [] }; this.rules = { spells: [], roundsToWin: 2 };
     Object.assign(this, { winner: -1, slow: 0, shake: 0, punch: 0, orbit: 0, skyFlash: 0, storm: 9, fireIn: 0, mistIn: 0, rally: 0, rallyAge: 99, fightAge: 99, overAge: 99, lastCount: 0, fade: 0 });
@@ -64,10 +74,19 @@ export class Stage {
   // ---------------------------------------------------------------- listening to the rules
   hear(m) {
     if (m.t === 'state') this.hearState(m); else if (m.t === 'event') this.happen(m); else if (m.t === 'rules') this.rules = m;
-    else if (m.t === 'begin') { const w = this.wizards[m.p]; w.drawn = [0, 0]; w.drawing = true; this.trails[m.p] = [{ p: this.trailStart(m.p), age: 0, start: true }]; }
-    else if (m.t === 'end') this.wizards[m.p].drawing = false;
+    else if (m.t === 'begin') { const w = this.wizards[m.p]; w.drawn = [0, 0]; w.drawing = true; this.trails[m.p] = [{ p: this.trailStart(m.p), age: 0, start: true }]; w.pen = m.sent === undefined ? null : { late: performance.now() - m.sent + (m.lag > .04 ? 70 : 8), at: m.sent, next: [], hurry: 0 }; }
+    else if (m.t === 'end') { const w = this.wizards[m.p]; if (w.pen) w.pen.ended = true; else w.drawing = false; }
     else if (m.t === 'aim') { const w = this.wizards[m.p]; w.point = [clamp(m.x, -1, 1), clamp(m.y, -1, 1)]; w.pointAge = 0; }
-    else if (m.t === 'move') { const w = this.wizards[m.p]; w.drawn = [w.drawn[0] + m.x, w.drawn[1] + m.y]; w.aimGoal = w.drawn.map(x => clamp(x, -1, 1)); const p = add(this.trailStart(m.p), [w.drawn[0] * 210, 0, -w.drawn[1] * 210]); this.trails[m.p].push({ p, age: 0 }); this.spark(p, within(60), tint(w.color, 6), R(.3, .8), 2.2, 60); }
+    else if (m.t === 'move') { const { pen } = this.wizards[m.p]; if (pen) { pen.next.push(m); pen.late = Math.max(pen.late, performance.now() - m.sent); } else this.stroke(m); }
+  }
+  /** A drawing from a phone comes in lumps, more so from far away. It is shown a moment later but at the pace of the hand, and caught up with once the thumb lets go. */
+  follow(w, p, real) {
+    const { pen } = w; if (!pen) return; if (pen.ended) pen.hurry += real * 2500; const due = performance.now() - pen.late + pen.hurry;
+    while (pen.next.length && pen.next[0].sent <= due) { const m = pen.next.shift(); this.stroke(m); pen.at = m.sent; }
+    const m = pen.next[0]; w.tip = null; if (m) { const k = clamp((due - pen.at) / Math.max(1, m.sent - pen.at), 0, 1); w.tip = add(this.trailStart(p), [(w.drawn[0] + m.x * k) * 210, 0, -(w.drawn[1] + m.y * k) * 210]); } else if (pen.ended) { w.pen = null; w.drawing = false; }
+  }
+  stroke(m) {
+    const w = this.wizards[m.p]; w.drawn = [w.drawn[0] + m.x, w.drawn[1] + m.y]; w.aimGoal = w.drawn.map(x => clamp(x, -1, 1)); const p = add(this.trailStart(m.p), [w.drawn[0] * 210, 0, -w.drawn[1] * 210]); this.trails[m.p].push({ p, age: 0 }); this.spark(p, within(60), tint(w.color, 6), R(.3, .8), 2.2, 60);
   }
   hearState(m) {
     this.state = m; if (m.phase === 'Ready') { this.winner = -1; for (const w of this.wizards) w.down = w.won = false; } // a fresh match
@@ -121,8 +140,9 @@ export class Stage {
   on(o, v, k = GlyphSize) { return [o[0] + v[0] * k, o[1], o[2] + v[1] * k]; }
   /** Drawings begin at the middle of the easel; in a lesson, where the shape to copy begins. */
   trailStart(p) { const l = this.state.f[p].lesson; return !l || l.block ? this.easel(p) : this.on(this.easel(p), corners(l.shape)[0]); }
-  spark(p, v, c, life, size, fall = 300, drag = 1.5) { if (this.sparks.length < MaxSparks) this.sparks.push({ p, v, c, age: 0, life, size, fall, drag }); }
-  puff(p, v, c, life, size0, size1, kind) { if (this.puffs.length < MaxPuffs) this.puffs.push({ p, v, c, age: 0, life, size0, size1, seed: random(), kind, roll: R(0, Pi2), far: 0 }); }
+  // Both keep a place of their own: it moves on, and must not take along what it came from
+  spark(p, v, c, life, size, fall = 300, drag = 1.5) { if (this.sparks.length < MaxSparks) this.sparks.push({ p: [...p], v: [...v], c, age: 0, life, size, fall, drag }); }
+  puff(p, v, c, life, size0, size1, kind) { if (this.puffs.length < MaxPuffs) this.puffs.push({ p: [...p], v: [...v], c, age: 0, life, size0, size1, seed: random(), kind, roll: R(0, Pi2), far: 0 }); }
   beam(a, b, c, width, life = 0) { if (this.beams.length < MaxBeams) this.beams.push({ a, b, c, age: 0, life, width }); }
   bolt(a, b, c, width, wild, life, forks = 2) {
     const n = clamp(floor(len(sub(b, a)) / 26), 4, 26), dir = unit(sub(b, a)); let last = a, drift = [0, 0, 0];
@@ -220,8 +240,9 @@ export class Stage {
   }
 
   // ---------------------------------------------------------------- everything that moves
-  moveWizards(dt) {
-    this.wizards.forEach((w, p) => {
+  moveWizards(dt, real) {
+    this.inks = []; this.wizards.forEach((w, p) => {
+      this.follow(w, p, real);
       const f = this.state.f[p]; w.lunge = max(0, w.lunge - dt * 2.6); w.recoil = max(0, w.recoil - dt * 1.9); w.flash = max(0, w.flash - dt * 3.2); w.glow = max(0, w.glow - dt * 1.5); w.fallen = near(w.fallen, w.down ? 1 : 0, dt, w.down ? 3.2 : 5); w.triumph = near(w.triumph, w.won ? 1 : 0, dt, 3); w.pointAge += dt; w.drawing &&= f.here;
       if (!this.trails[p].length) w.aimGoal = w.pointAge < .5 ? w.point : w.aimGoal.map(x => x * exp(-dt * 5)); w.aim = w.aim.map((x, i) => near(x, w.aimGoal[i], dt, 16));
       const breath = sin(this.time * 1.35 + p * 2.1), kick = ease(w.recoil) * sin(min(w.recoil * 2, 1) * PI * .5), thrust = sin(ease(w.lunge) * PI), big = WizardScale * (1 + w.fallen * .35), tall = WizardScale * lerp(1, .10, w.fallen), at = add(w.base, [w.side * (thrust * 16 - kick * 34), 0, breath * .8 + w.triumph * 24]);
@@ -235,7 +256,7 @@ export class Stage {
       this.guide(p, dt);
       // The line being drawn by the phone: all of it stays until the thumb lets go
       if (!w.drawing) for (const t of this.trails[p]) t.age += dt; const q = this.trails[p] = this.trails[p].filter(t => t.age <= .75);
-      for (let i = 1; i < q.length; i++) { const k = 1 - q[i].age / .75; if (q[i].start) continue; this.beam(q[i - 1].p, q[i].p, tint(w.color, 1.3 * k), 15 * k); this.beam(q[i - 1].p, q[i].p, tint(w.color, 5 * k, 2.5 * k), 4.2 * k); }
+      if (q.length > 1 || w.tip) { const k = 1 - (q[0]?.age ?? 0) / .75, line = smooth([...q.map(t => t.p), ...(w.tip && w.drawing ? [w.tip] : [])]); for (let i = 1; i < line.length; i++) { this.inks.push([line[i - 1], line[i], tint(w.color, 1.3 * k), 15 * k], [line[i - 1], line[i], tint(w.color, 5 * k, 2.5 * k), 4.6 * k]); } }
     });
   }
 
@@ -268,11 +289,12 @@ export class Stage {
     this.slow = max(0, this.slow - real * 2.6); const dt = min(real, .05) * lerp(1, .22, ease(this.slow)); // effects hang in the air for a moment; the duel's own clock never slows
     this.time += real; this.fightAge += real; this.overAge += real; this.rallyAge += real; this.fade = min(1, this.fade + real * .8); const s = this.state;
     if (s.phase === 'Countdown' && !s.paused) { const n = Math.ceil(s.left); if (n !== this.lastCount && n > 0) { this.lastCount = n; this.sound('count', .9, 1 + (3 - n) * .12); } }
-    this.moveWizards(dt); this.moveSpells(dt); this.world(dt); this.camera(real); this.fill(dt); for (const t of this.texts) t.age += real; this.texts = this.texts.filter(t => t.age <= t.life); this.draw();
+    this.moveWizards(dt, real); this.moveSpells(dt); this.world(dt); this.camera(real); this.fill(dt); for (const t of this.texts) t.age += real; this.texts = this.texts.filter(t => t.age <= t.life); this.draw();
   }
 
   fill(dt) {
-    const { puff, line, many } = this.gfx.pools, eye = this.cam.eye; let n = 0, o = 0, d = line.data;
+    const { puff, line, ink, many } = this.gfx.pools, eye = this.cam.eye; let n = 0, o = 0, d = ink.data;
+    for (const [a, b, c, width] of this.inks) { if (n >= ink.most) break; d.set(a, o); d[o + 3] = width; d.set(b, o + 4); d.set(c, o + 8); n++; o += 12; } ink.n = n; n = o = 0; d = line.data;
     this.sparks = this.sparks.filter(q => { q.age += dt; if (q.age >= q.life) return false; const k = exp(-q.drag * dt), v = q.v, p = q.p; v[0] *= k; v[1] *= k; v[2] = v[2] * k - q.fall * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt; if (p[2] < 2 && v[2] < 0 && p[0] * p[0] + p[1] * p[1] < 1.1e6) { p[2] = 2; v[2] *= -.35; } return true; });
     for (const q of this.sparks) { if (n >= line.most) break; const f = 1 - q.age / q.life, v = q.v, s = Math.hypot(v[0], v[1], v[2]), w = q.size * sqrt(f), h = w * s * .006 / (s || 1); d[o] = q.p[0] - v[0] * h; d[o + 1] = q.p[1] - v[1] * h; d[o + 2] = q.p[2] - v[2] * h; d[o + 3] = w; d[o + 4] = q.p[0] + v[0] * h; d[o + 5] = q.p[1] + v[1] * h; d[o + 6] = q.p[2] + v[2] * h; d[o + 7] = 0; d[o + 8] = q.c[0] * f; d[o + 9] = q.c[1] * f; d[o + 10] = q.c[2] * f; d[o + 11] = 0; n++; o += 12; }
     for (const b of this.beams) { if (n >= line.most) break; const f = b.life > 0 ? 1 - b.age / b.life : 1; d.set(b.a, o); d[o + 3] = b.width * f; d.set(b.b, o + 4); d[o + 7] = 0; d[o + 8] = b.c[0] * f; d[o + 9] = b.c[1] * f; d[o + 10] = b.c[2] * f; d[o + 11] = 0; n++; o += 12; }

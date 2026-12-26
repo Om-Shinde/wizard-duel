@@ -23,18 +23,18 @@ export class Session {
     let path = null, x, y, roll, low, high, heard = clock();
     const numbers = (m, n) => Array.isArray(m.d) && m.d.length === n && m.d.every(Number.isFinite) ? m.d : null;
     const phone = {
-      p, link, lag: s => { this.game.fighters[p].lag = Math.min(.25, Math.max(0, s)); },
+      p, link, lag: s => { this.game.fighters[p].lag = Math.min(.35, Math.max(0, s)); },
       left: () => { if (seats[p].link !== link) return; seats[p].link = null; this.game.fighters[p].lag = 0; this.#seatChanged(p); },
       silent: () => clock() - heard > 4, // phones say hi every second, so silence means it has dropped out
-      hear: m => {
+      hear: (m, sent) => {
         if (seats[p].link !== link) return; heard = clock(); let d;
         switch (m.t) {
           case 'me': this.names[p] = clean(String(m.name ?? '')); this.game.fighters[p].beginner = !!m.help; break;
           case 'do': this.#asked(p, String(m.what)); break;
           case 'aim': if (!path && (d = numbers(m, 2))) this.say({ t: 'aim', p, x: d[0], y: d[1] }); break;
-          case 'down': path = [[0, 0]]; x = y = roll = low = high = 0; this.say({ t: 'begin', p }); break;
+          case 'down': path = [[0, 0]]; x = y = roll = low = high = 0; this.say({ t: 'begin', p, sent, lag: this.game.fighters[p].lag }); break;
           case 'm': if (!path || path.length >= 5000 || !(d = numbers(m, 3))) break;
-            x += d[0]; y += d[1]; roll += d[2]; low = Math.min(low, roll); high = Math.max(high, roll); path.push([x, y]); this.say({ t: 'move', p, x: d[0], y: d[1] }); break;
+            x += d[0]; y += d[1]; roll += d[2]; low = Math.min(low, roll); high = Math.max(high, roll); path.push([x, y]); this.say({ t: 'move', p, x: d[0], y: d[1], sent }); break;
           case 'up': if (path) { const drawn = path; path = null; this.say({ t: 'end', p }); this.#drawn(p, drawn, high - low); } break;
         }
       },
