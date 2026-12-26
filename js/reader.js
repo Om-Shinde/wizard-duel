@@ -15,9 +15,9 @@ export function read(path, rollRange) {
   if (size >= MinSize)
     // The thumb often goes down a moment early or comes up a moment late, so also try without the very ends.
     for (const from of [0, .05, .1]) for (const to of [1, .95, .9]) {
-      const d = normalize(path, from, to), cut = .15 * (from + 1 - to);
+      const d = waves(normalize(path, from, to)), rest = left(d), cut = .15 * (from + 1 - to);
       for (const t of templates) {
-        const e = distance(d, t.p) + cut + (t.name === 'circle' ? .03 : 0); // a hurried triangle looks round, so a circle has to fit clearly better
+        const more = cut + (t.name === 'circle' ? .03 : 0), e = distance(d, t.p, rest * t.rest, error - more) + more; // a hurried triangle looks round, so a circle has to fit clearly better
         if (e < error) { error = e; closest = t.name; }
       }
     }
@@ -27,14 +27,21 @@ export function read(path, rollRange) {
   return { gesture: error <= MaxError ? closest : null, closest, error };
 }
 
-/** Distance between two drawings of the same size, after leaning one of them the best way. */
-function distance(a, b) {
-  let re = 0, im = 0;
-  for (let i = 0; i < N * 2; i += 2) { re += a[i] * b[i] + a[i + 1] * b[i + 1]; im += a[i + 1] * b[i] - a[i] * b[i + 1]; }
-  im = Math.abs(im);
-  const fit = re > 0 && im <= re * LeanTan ? Math.sqrt(re * re + im * im) : re * LeanCos + im * LeanSin;
-  return Math.sqrt(Math.max(0, 2 - 2 * fit));
+/** Distance between two drawings of the same size, after leaning one of them the best way. Both are given as waves, whose first few hold nearly all of a drawing:
+    when even the best that the others could add (rest) does not bring it below enough, they are not looked at. */
+function distance(a, b, rest, enough) {
+  let re = 0, im = 0, i = 2;
+  for (; i < First; i += 2) { re += a[i] * b[i] + a[i + 1] * b[i + 1]; im += a[i + 1] * b[i] - a[i] * b[i + 1]; }
+  if (enough <= 0 || 2 - 2 * (fit(re, im) + rest) > enough * enough + 1e-9) return Infinity;
+  for (; i < N * 2; i += 2) { re += a[i] * b[i] + a[i + 1] * b[i + 1]; im += a[i + 1] * b[i] - a[i] * b[i + 1]; }
+  return Math.sqrt(Math.max(0, 2 - 2 * fit(re, im)));
 }
+const fit = (re, im) => { im = Math.abs(im); return re > 0 && im <= re * LeanTan ? Math.sqrt(re * re + im * im) : re * LeanCos + im * LeanSin; };
+
+/** The same drawing as a sum of waves (a cosine transform), slow ones first. This changes nothing about how far two drawings are apart. */
+const First = 8, cosines = Float64Array.from({ length: N * N }, (_, j) => Math.sqrt((j < N ? 1 : 2) / N) * Math.cos(Math.PI * (j % N + .5) * Math.floor(j / N) / N));
+function waves(p) { const r = new Float64Array(N * 2); for (let k = 1; k < N; k++) { let x = 0, y = 0; for (let i = 0; i < N; i++) { const c = cosines[k * N + i]; x += c * p[i * 2]; y += c * p[i * 2 + 1]; } r[k * 2] = x; r[k * 2 + 1] = y; } return r; } // wave 0 is where the middle is, and that is always 0
+const left = d => { let s = 0; for (let i = First; i < N * 2; i++) s += d[i] * d[i]; return Math.sqrt(s); };
 
 /** N points evenly spread along the part of the path between two shares of its length, centred, with size 1. */
 function normalize(p, from = 0, to = 1) {
@@ -56,7 +63,7 @@ function normalize(p, from = 0, to = 1) {
 const templates = [...build()];
 function* build() {
   const wide = [.55, .75, 1, 1.35, 1.8], both = [1, -1];
-  const make = (name, pts, w = 1) => ({ name, p: normalize(pts.map(([x, y]) => [x * w, y])) });
+  const make = (name, pts, w = 1) => { const p = waves(normalize(pts.map(([x, y]) => [x * w, y]))); return { name, p, rest: left(p) }; };
   const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k], from = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], turn = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 
   // Flicks, with some winding up before and some springing back after

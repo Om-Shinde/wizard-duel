@@ -15,11 +15,11 @@ export class FarHost {
     return {
       lag: s => { if (this.line === line) { this.lag = s; this.#delay(); } },
       left: () => { if (this.line !== line) return; this.line = null; this.#gone(); this.news(); },
-      hear: (m, sent) => {
+      hear: (m, sent, age) => {
         if (this.line !== line || !object(m)) return;
         if (m.k === 'here') { this.phoneId = 'far ' + String(m.id).slice(0, 60); this.#gone(); this.#seat(); }
         else if (m.k === 'gone') { this.phoneId = null; this.#gone(); }
-        else if (m.k === 'p' && object(m.m)) { this.own = Number.isFinite(m.l) ? Math.min(.35, Math.max(0, m.l)) : 0; this.#delay(); this.phone?.hear(m.m, Number.isFinite(m.s) ? m.s : undefined); }
+        else if (m.k === 'p' && object(m.m)) { this.own = Number.isFinite(m.l) ? Math.min(.35, Math.max(0, m.l)) : 0; this.#delay(); this.phone?.hear(m.m, Number.isFinite(m.s) ? m.s : undefined, age === undefined || !Number.isFinite(m.a) ? undefined : age + Math.max(0, m.a)); }
         else if (m.k === 'do' && this.session.guest && (m.what === 'pause' || m.what === 'new')) this.session.command(m.what);
       },
     };
@@ -27,7 +27,7 @@ export class FarHost {
   #gone() { const { phone } = this; this.phone = this.link = null; phone?.left(); }
   #seat() {
     const { line } = this; if (!line || !this.phoneId || this.phone || !this.session.setGuest(true)) return;
-    const link = this.link = { send: m => line.send({ k: 'p', m }), close: () => { if (this.link === link) { this.link = this.phone = null; line.send({ k: 'bye' }); } } };
+    const link = this.link = { when: s => line.when(s), send: m => line.send({ k: 'p', m }), close: () => { if (this.link === link) { this.link = this.phone = null; line.send({ k: 'bye' }); } } };
     this.phone = this.session.join(this.phoneId, link); if (!this.phone) this.link = null; this.#delay();
   }
   // What the guest does is late by both lines. A spell gets there late too, so it is given that much longer to fly.
@@ -40,7 +40,7 @@ export class FarHost {
     else if (m.t === 'state') {
       const now = clock(); if (!session.guest && !session.setGuest(true)) { if (now - this.last > 1) { this.last = now; line.send({ k: 'wait' }); } return; }
       if (this.phoneId && !this.phone && now - this.last > .1) this.#seat();
-      if (this.queue.length || now - this.last > (line.direct ? .1 : .2)) { this.last = now; line.send({ k: 's', s: m, q: this.queue, lag: this.lag }); this.queue = []; }
+      if (this.queue.length || now - this.last > (line.direct ? .1 : .2)) { this.last = now; line.send({ k: 's', s: m, q: this.queue, lag: line.least }); this.queue = []; }
     } else if (m.p === 0 && ['aim', 'begin', 'move', 'end'].includes(m.t)) line.send({ k: 'e', m: m.t === 'begin' ? { ...m, lag: Math.max(m.lag, this.lag) } : m });
   }
   close() { this.line?.send({ k: 'over' }); const { line } = this; this.line = null; this.#gone(); line?.close(); this.host.close(); this.session.setGuest(false); }
@@ -70,6 +70,7 @@ export class FarSession {
     } else if (m.k === 'e' && object(m.m) && m.m.p === 0 && ['aim', 'begin', 'move', 'end'].includes(m.m.t)) this.say(m.m);
     else if (m.k === 'p' && object(m.m)) {
       if (m.m.t === 'you') { this.seated = true; this.phone?.link.send(youAre(1)); if (this.phone?.me) this.#send({ k: 'p', m: this.phone.me }); } // the friend's screen has no say in what the phone writes there
+      else if (m.m.t === 'coming' && Number.isFinite(m.m.when)) { const time = m.m.when - clock(); this.phone?.link.send({ ...m.m, time, when: this.phone.link.when?.(time) }); } // from this screen's clock to the phone's
       else this.phone?.link.send(m.m);
     } else if (m.k === 'bye') this.seated = false;
     else if (m.k === 'wait') this.why = 'Your friend is in the middle of a duel. Yours is next';
@@ -83,11 +84,11 @@ export class FarSession {
     if (!this.open) link.send({ t: 'say', text: '', hint: 'Looking for your friend’s screen…', color: '#FFFFFF' });
     return {
       lag: s => { me.lag = s; }, left: () => { if (this.phone === me) { this.phone = null; this.seated = false; this.#send({ k: 'gone' }); } },
-      hear: (m, sent) => {
+      hear: (m, sent, age) => {
         if (this.phone !== me) return; me.heard = clock();
         if (m.t === 'me') me.me = m; else if (m.t === 'aim' && !drawing && (d = numbers(m, 2))) this.say({ t: 'aim', p: 1, x: d[0], y: d[1] });
         else if (m.t === 'down') { drawing = true; this.say({ t: 'begin', p: 1, sent, lag: me.lag }); } else if (m.t === 'm' && drawing && (d = numbers(m, 3))) this.say({ t: 'move', p: 1, x: d[0], y: d[1], sent }); else if (m.t === 'up' && drawing) { drawing = false; this.say({ t: 'end', p: 1 }); }
-        if (this.seated) this.#send({ k: 'p', m, s: sent, l: Math.round(me.lag * 1000) / 1000 });
+        if (this.seated) this.#send({ k: 'p', m, s: sent, l: Math.round(me.lag * 1000) / 1000, a: age });
       },
     };
   }

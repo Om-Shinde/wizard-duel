@@ -30,7 +30,7 @@ export class Session {
       p, link, lag: s => { this.game.fighters[p].lag = Math.min(this.guest && p ? .6 : .35, Math.max(0, s)); }, // a guest's movements may have two slow lines to cross
       left: () => { if (seats[p].link !== link) return; seats[p].link = null; this.game.fighters[p].lag = 0; this.#seatChanged(p); },
       silent: () => clock() - heard > 4, // phones say hi every second, so silence means it has dropped out
-      hear: (m, sent) => {
+      hear: (m, sent, age) => { // age: how long ago it was done, if that is known
         if (seats[p].link !== link) return; heard = clock(); let d;
         switch (m.t) {
           case 'me': this.names[p] = clean(String(m.name ?? '')); this.game.fighters[p].beginner = !!m.help; break;
@@ -39,7 +39,7 @@ export class Session {
           case 'down': path = [[0, 0]]; x = y = roll = low = high = 0; this.say({ t: 'begin', p, sent, lag: this.game.fighters[p].lag }); break;
           case 'm': if (!path || path.length >= 5000 || !(d = numbers(m, 3))) break;
             x += d[0]; y += d[1]; roll += d[2]; low = Math.min(low, roll); high = Math.max(high, roll); path.push([x, y]); this.say({ t: 'move', p, x: d[0], y: d[1], sent }); break;
-          case 'up': if (path) { const drawn = path; path = null; this.say({ t: 'end', p }); this.#drawn(p, drawn, high - low); } break;
+          case 'up': if (path) { const drawn = path; path = null; this.say({ t: 'end', p }); this.#drawn(p, drawn, high - low, age === undefined ? this.game.fighters[p].lag : Math.min(this.guest && p ? .6 : .35, age)); } break;
         }
       },
     };
@@ -104,12 +104,12 @@ export class Session {
   }
 
   // ---------- what players do ----------
-  #drawn(p, path, roll) {
+  #drawn(p, path, roll, age) {
     this.#tick(); if (this.paused) return;
     const reading = this.last[p] = read(path, roll);
     // A tap, or a spell so small that nobody could tell, costs nothing
     if (!reading.closest) return this.send(p, { t: 'say', text: 'Too small', hint: 'Draw bigger, turning the phone from the wrist', color: '#8D86A8', buzz: [25] });
-    if (this.lessons[p]) this.lessons[p].cast(reading.gesture, this.now, this.game.fighters[p].lag); else this.game.cast(p, reading.gesture, this.now);
+    if (this.lessons[p]) this.lessons[p].cast(reading.gesture, this.now, age); else this.game.cast(p, reading.gesture, this.now, age);
   }
   #asked(p, what) {
     this.#tick(); if (this.playing || (this.guest && what !== 'learn' && what !== 'ready')) return;
@@ -180,7 +180,7 @@ export class Session {
       case 'Fight': for (const i of [0, 1]) say(i, 'Duel!', '#FFFFFF', [80]); break;
       case 'Launch':
         if (!spell.returns) say(p, spell.kind.name + '!', spell.kind.color, [30]);
-        if (spell.learner < 0 || spell.learner === foe) this.send(foe, { t: 'coming', id: spell.id, shape: spell.kind.shape, time: spell.arrives - this.now - game.fighters[foe].lag, window: rules.perfectWindow * spell.kindness, buzz: [15] }); // a small warning
+        if (spell.learner < 0 || spell.learner === foe) this.send(foe, { t: 'coming', id: spell.id, shape: spell.kind.shape, time: spell.arrives - this.now - game.fighters[foe].lag, when: this.seats[foe].link?.when?.(spell.arrives - this.now), window: rules.perfectWindow * spell.kindness, buzz: [15] }); // a small warning
         break;
       case 'Charging': say(p, charging.name + '…', charging.color, [15, 30, 15], 'Waiting for mana'); break;
       case 'Block': say(p, 'Blocked', '#FFFFFF', [40]); break;

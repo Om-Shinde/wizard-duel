@@ -1,5 +1,6 @@
 // Draws the duel with plain WebGL 2: shadows, a mirror for the wet floor, light in the air, bloom and a film look. The scene itself comes from stage.js.
 import { recipes, sources, Lamps } from './shaders.js';
+import { fetchScene } from './pack.js';
 
 // ---------- a little geometry. Matrices are 16 numbers, column by column; Unreal's axes (left-handed, Z up), degrees as in Unreal
 const rad = Math.PI / 180;
@@ -33,9 +34,9 @@ export class Gfx {
 
   /** Fetches and prepares everything; tell(0…1) hears how far it is. */
   async load(base, tell) {
-    const gl = this.gl, files = ['world.bin', 'rock', 'rock_n', 'noise', 'cloth', 'floor_a', 'floor_b', 'floor_soft'], sizes = [6.3, .31, .55, .18, .14, .35, .12, .05], got = files.map(() => 0), all = sizes.reduce((a, b) => a + b), say = () => tell(got.reduce((a, g, i) => a + g * sizes[i], 0) / all * .8);
+    const gl = this.gl, files = ['world.bin', 'rock', 'rock_n', 'noise', 'cloth', 'floor_a', 'floor_b', 'floor_soft'], sizes = [2.8, .31, .55, .18, .14, .35, .12, .05], got = files.map(() => 0), all = sizes.reduce((a, b) => a + b), say = () => tell(got.reduce((a, g, i) => a + g * sizes[i], 0) / all * .8);
     for (const [name, r] of Object.entries(recipes)) this.compile(name, r); // the graphics driver works on these while the files arrive
-    const world = (async () => { const r = await fetch(base + 'world.bin'); if (!r.ok) throw new Error('world.bin: ' + r.status); const size = +r.headers.get('content-length') || 6.3e6, read = r.body.getReader(), bits = []; let n = 0; for (;;) { const { done, value } = await read.read(); if (done) break; bits.push(value); n += value.length; got[0] = Math.min(1, n / size); say(); } const o = new Uint8Array(n); n = 0; for (const b of bits) { o.set(b, n); n += b.length; } got[0] = 1; return o.buffer; })();
+    const world = fetchScene(base, k => { got[0] = k; say(); });
     const pictures = files.slice(1).map(async (f, i) => { const p = await picture(base + f + '.webp'); got[i + 1] = 1; say(); return p; });
     this.unpack(await world); const [rock, rockN, noise, cloth, a, b, soft] = await Promise.all(pictures);
     this.tex = { tRock: this.texture(rock, { srgb: true, sharp: true }), tRockN: this.texture(rockN, { sharp: true }), tNoise: this.texture(noise), tCloth: this.texture(cloth, { sharp: true }), tMaskA: this.texture(a, { clamp: true }), tMaskB: this.texture(b, { clamp: true }), tSoft: this.texture(soft, { clamp: true }) };

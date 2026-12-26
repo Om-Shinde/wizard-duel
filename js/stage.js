@@ -74,10 +74,16 @@ export class Stage {
   // ---------------------------------------------------------------- listening to the rules
   hear(m) {
     if (m.t === 'state') this.hearState(m); else if (m.t === 'event') this.happen(m); else if (m.t === 'rules') this.rules = m;
-    else if (m.t === 'begin') { const w = this.wizards[m.p]; w.drawn = [0, 0]; w.drawing = true; this.trails[m.p] = [{ p: this.trailStart(m.p), age: 0, start: true }]; w.pen = m.sent === undefined ? null : { late: performance.now() - m.sent + (m.lag > .04 ? 70 : 8), at: m.sent, next: [], hurry: 0 }; }
+    else if (m.t === 'begin') { const w = this.wizards[m.p]; w.drawn = [0, 0]; w.drawing = true; this.trails[m.p] = [{ p: this.trailStart(m.p), age: 0, start: true }]; w.pen = m.sent === undefined ? null : { late: this.lateness(w, performance.now() - m.sent, m.lag), at: m.sent, next: [], hurry: 0 }; }
     else if (m.t === 'end') { const w = this.wizards[m.p]; if (w.pen) w.pen.ended = true; else w.drawing = false; }
     else if (m.t === 'aim') { const w = this.wizards[m.p]; w.point = [clamp(m.x, -1, 1), clamp(m.y, -1, 1)]; w.pointAge = 0; }
-    else if (m.t === 'move') { const { pen } = this.wizards[m.p]; if (pen) { pen.next.push(m); pen.late = Math.max(pen.late, performance.now() - m.sent); } else this.stroke(m); }
+    else if (m.t === 'move') { const w = this.wizards[m.p], { pen } = w; if (pen) { const late = performance.now() - m.sent; pen.next.push(m); pen.late = Math.max(pen.late, late); w.lates.push(late); if (w.lates.length > 150) w.lates.shift(); } else this.stroke(m); }
+  }
+  /** How long after the hand a drawing is best shown: as late as nearly all of the last movements came in, and no later. The first time that is a guess. */
+  lateness(w, late, lag) {
+    const old = (w.lates ??= []).slice().sort((a, b) => a - b), usual = old[Math.floor(old.length * .92)];
+    if (old.length < 25 || Math.abs(late - old[old.length >> 1]) > 400) { w.lates = []; return late + (lag > .04 ? 70 : 8); } // another phone, or its page was loaded again: its clock starts anew
+    return Math.max(late, usual) + 6;
   }
   /** A drawing from a phone comes in lumps, more so from far away. It is shown a moment later but at the pace of the hand, and caught up with once the thumb lets go. */
   follow(w, p, real) {

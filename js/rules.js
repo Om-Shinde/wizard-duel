@@ -28,7 +28,7 @@ const least = (list, by) => list.reduce((a, b) => by(b) < by(a) ? b : a);
 export class DuelGame {
   constructor(happened) {
     this.happened = [happened]; this.spells = []; this.phase = 'Ready'; this.ends = 0; this.round = 0; this.rally = 0; this.now = 0;
-    // lag: how long this player's movements take to get here, so that a slow connection does not make a good block late
+    // lag: how long this player's movements may take to get here, so that a slow connection does not make a good block late
     this.fighters = [0, 1].map(() => ({ wins: 0, ready: false, beginner: false, casts: 0, blocks: 0, perfects: 0, lag: 0 })); this.#fresh();
   }
   advance(now) {
@@ -56,8 +56,8 @@ export class DuelGame {
     this.fighters[p].ready = true; this.#say('Ready', p);
     if (this.fighters.every(f => f.ready)) { for (const f of this.fighters) f.wins = f.casts = f.blocks = f.perfects = 0; this.round = this.rally = 0; this.#startRound(); }
   }
-  /** A finished drawing. gesture is null when it was unreadable. */
-  cast(p, gesture, now) {
+  /** A finished drawing. gesture is null when it was unreadable. age: how long ago the thumb let go, when that is known better than lag. */
+  cast(p, gesture, now, age = this.fighters[p].lag) {
     this.advance(now); const me = this.fighters[p];
     if (gesture && (this.phase === 'Ready' || this.phase === 'MatchOver')) this.getReady(p, now);
     if (this.phase !== 'Fight' || this.now < me.lockedUntil) return;
@@ -68,18 +68,18 @@ export class DuelGame {
       if (wait > rules.manaPatience) return this.#say('NoMana', p);
       me.charging = kind;
       if (wait === 0) this.#release(p); else this.#say('Charging', p);
-    } else this.#counter(p, gesture);
+    } else this.#counter(p, gesture, age);
   }
   reset() { this.phase = 'Ready'; this.spells = []; this.#fresh(); for (const f of this.fighters) { f.wins = 0; f.ready = false; } }
 
   #release(p) { const me = this.fighters[p], kind = me.charging; me.charging = null; me.mana -= kind.mana; me.casts++; this.#launch(kind, p, 0); }
-  #counter(p, gesture) {
+  #counter(p, gesture, age) {
     const me = this.fighters[p], incoming = this.spells.filter(s => s.target === p && !s.broken).sort((a, b) => a.arrives - b.arrives);
     if (!incoming.length) return this.#say('Whiff', p);
     const spell = incoming.find(s => s.kind.counters.includes(gesture));
     if (!spell) { incoming[0].broken = true; return this.#say('Wrong', p, incoming[0]); }
-    const early = spell.arrives - this.now + me.lag;
-    if (early < 0) return this.#hit(spell, .5, 'Late');
+    const early = spell.arrives - this.now + age;
+    if (early < 0) return early < -rules.lateGrace * spell.kindness - 1e-6 ? this.#hit(spell, 1, 'Hit') : this.#hit(spell, .5, 'Late');
     this.spells = this.spells.filter(s => s !== spell);
     if (early > rules.perfectWindow * spell.kindness) { me.blocks++; return this.#say('Block', p, spell); }
     me.perfects++; this.rally = Math.max(this.rally, spell.returns + 1); this.#say('Perfect', p, spell);
