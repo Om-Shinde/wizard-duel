@@ -23,8 +23,10 @@ export function read(path, rollRange) {
     }
   // A turning wrist also swings the tip a little, so a twist is judged by how much more it rolled than moved.
   const spell = ['zigzag', 'circle', 'triangle', 'vee'].includes(closest) && error < .2;
-  if (rollRange > .7 && size < rollRange * (spell ? .5 : 1)) return { gesture: 'twist', closest: 'twist', error: 0 };
-  return { gesture: error <= MaxError ? closest : null, closest, error };
+  if (rollRange > .7 && size < rollRange * (spell ? .5 : 1)) return { gesture: 'twist', closest: 'twist', error: 0, turned: true };
+  // turned: too little for a sure twist, but enough of one when a twist is just what is needed
+  const turned = rollRange > .45 && size < rollRange * 1.8;
+  return { gesture: error <= MaxError ? closest : null, closest, error, turned };
 }
 
 /** Distance between two drawings of the same size, after leaning one of them the best way. Both are given as waves, whose first few hold nearly all of a drawing:

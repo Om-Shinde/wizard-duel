@@ -97,7 +97,7 @@ export class Stage {
   hearState(m) {
     this.state = m; if (m.phase === 'Ready') { this.winner = -1; for (const w of this.wizards) w.down = w.won = false; } // a fresh match
     for (const s of this.spells) s.seen = false;
-    for (const o of m.s) { const s = this.beginSpell(o.id, o.shape, o.from, o.returns); s.seen = true; s.at = o.at; s.left = o.left; s.broken = o.broken; s.window = o.window; s.learner = o.learner; }
+    for (const o of m.s) { const s = this.beginSpell(o.id, o.shape, o.from, o.returns); s.seen = true; s.at = o.at; s.left = o.left; s.broken = o.broken; s.window = o.window; s.open = o.open ?? 9; s.learner = o.learner; }
     this.spells = this.spells.filter(s => s.seen);
   }
 
@@ -116,6 +116,7 @@ export class Stage {
     } else if (what === 'Hit' && learner >= 0) { this.impact(p, shape, .22); this.say(p, 'TOO LATE', [1, .60, .18], 44); }
     else if (what === 'Hit') { this.impact(p, shape, 1); this.say(p, `-${damage.toFixed(0)}`, [1, .86, .78], 78); }
     else if (what === 'Late') { this.impact(p, shape, .5); this.say(p, `LATE  -${damage.toFixed(0)}`, [1, .60, .18], 48); }
+    else if (what === 'Early') { this.say(p, 'TOO EARLY', [1, .60, .18], 40, .9); this.shield(p, tint(w.color, .35), 2.2, .3); sound('whoosh', .8, 1.3); }
     else if (what === 'Wrong') { this.say(p, learner >= 0 ? 'NOT THAT ONE' : 'WRONG BLOCK', [1, .28, .2], 42); w.flash = .25; sound('fizzle', 1, .7); }
     else if (what === 'Fizzle') {
       for (let i = 0; i < 9; i++) this.puff(add(this.tip(p), within(12)), add(within(50), [0, 0, 60]), [.10, .10, .13], R(.7, 1.3), 18, 85, 1); this.burst(this.tip(p), [1.2, 1.2, 1.5], 25, 140, 1.6); this.say(p, note, [.70, .72, .84], 36, 1.6);

@@ -91,11 +91,13 @@ export class Session {
     return {
       t: 'state', mine: this.guest ? 0 : undefined, phase: game.phase, round: game.round, left: Math.max(0, game.ends - game.now), notice: this.notice, lobby: this.lobby, computer: this.againstComputer, level: skills[this.level].name, demo: this.demo, paused: this.paused, rally: game.rally,
       f: game.fighters.map((f, i) => { const l = this.lessons[i]; return {
-        name: this.name(i), hp: f.health / rules.health, mana: f.mana / rules.maxMana, wins: f.wins, here: this.here(i), ready: f.ready, beginner: f.beginner, charging: f.charging?.shape ?? '', casts: f.casts, blocks: f.blocks, perfects: f.perfects,
+        name: this.name(i), hp: f.health / rules.health, mana: f.mana / rules.maxMana, wins: f.wins, here: this.here(i), ready: f.ready, beginner: f.beginner, line: this.#lineOf(i), charging: f.charging?.shape ?? '', casts: f.casts, blocks: f.blocks, perfects: f.perfects,
         lesson: l && { step: l.step, steps: l.steps, shape: l.kind.shape, block: l.block, title: l.title, todo: l.todo } }; }),
-      s: [...game.spells, ...this.lessons.flatMap(l => l?.spells ?? [])].map(s => ({ id: s.id, shape: s.kind.shape, from: s.from, at: (this.now - s.launched) / (s.arrives - s.launched), T: s.arrives - s.launched, left: s.arrives - this.now, broken: s.broken, returns: s.returns, window: rules.perfectWindow * s.kindness, learner: s.learner })),
+      s: [...game.spells, ...this.lessons.flatMap(l => l?.spells ?? [])].map(s => ({ id: s.id, shape: s.kind.shape, from: s.from, at: (this.now - s.launched) / (s.arrives - s.launched), T: s.arrives - s.launched, left: s.arrives - this.now, broken: s.broken, returns: s.returns, window: rules.perfectWindow * s.kindness, open: rules.blockWindow * s.kindness, learner: s.learner })),
     };
   }
+  /** How a phone is connected and how long its movements take, for the big screen. */
+  #lineOf(p) { const { link } = this.seats[p]; if (!link) return ''; const ms = Math.round(this.game.fighters[p].lag * 100) * 10; return (link.direct === undefined ? '' : link.direct ? 'direct ' : 'relay ') + (ms < 10 ? 'under 10' : ms) + ' ms'; }
   #pageFor(p) {
     const page = { page: 'lobby', t: 'page', ready: false, foe: '', computer: false, level: 1, over: false, step: 0, steps: 0, shape: '', block: false, title: '', todo: '' }, l = this.lessons[p];
     if (this.playing) return { ...page, page: 'duel' };
@@ -108,8 +110,9 @@ export class Session {
     this.#tick(); if (this.paused) return;
     const reading = this.last[p] = read(path, roll);
     // A tap, or a spell so small that nobody could tell, costs nothing
-    if (!reading.closest) return this.send(p, { t: 'say', text: 'Too small', hint: 'Draw bigger, turning the phone from the wrist', color: '#8D86A8', buzz: [25] });
-    if (this.lessons[p]) this.lessons[p].cast(reading.gesture, this.now, age); else this.game.cast(p, reading.gesture, this.now, age);
+    const curse = reading.turned && (this.lessons[p]?.spells ?? this.game.spells).some(s => s.from !== p && s.kind.shape === 'vee');
+    if (!reading.closest && !curse) return this.send(p, { t: 'say', text: 'Too small', hint: 'Draw bigger, turning the phone from the wrist', color: '#8D86A8', buzz: [25] });
+    if (this.lessons[p]) this.lessons[p].cast(reading, this.now, age); else this.game.cast(p, reading, this.now, age);
   }
   #asked(p, what) {
     this.#tick(); if (this.playing || (this.guest && what !== 'learn' && what !== 'ready')) return;
@@ -185,6 +188,7 @@ export class Session {
       case 'Charging': say(p, charging.name + '…', charging.color, [15, 30, 15], 'Waiting for mana'); break;
       case 'Block': say(p, 'Blocked', '#FFFFFF', [40]); break;
       case 'Perfect': say(p, 'PERFECT!', '#FFD700', [30, 30, 30, 30, 120]); break;
+      case 'Early': say(p, 'Too early', '#FFA500', [25, 30, 25], e.note ?? 'Wait until it is closer'); break;
       case 'Late': say(p, 'Late!', '#FFA500', [150]); break;
       case 'Hit': if (e.damage === 0) say(p, 'Too late', '#FFA500', [150], e.note ?? ''); else say(p, `-${Math.round(e.damage)}`, '#FF6347', [280]); break;
       case 'Wrong': say(p, e.note ? 'Not that one' : 'Wrong counter!', '#FF6347', [60, 40, 60], e.note ?? ''); break;

@@ -2,7 +2,7 @@
 // So the wand reads its own drawing, with the same reader as the big screen, and shows, buzzes and sounds at once what is certain to come of it.
 // Whatever it cannot be sure of (a perfect block, a late one, mana that is only just there) still waits for the big screen, whose word always counts.
 import { read } from './reader.js';
-import { rules } from './rules.js';
+import { rules, meant, soonest } from './rules.js';
 const clock = () => performance.now() / 1000, need = k => k.mana / rules.maxMana, Patience = 2.5;
 let path = null, x, y, roll, low, high; // the drawing, added up from the same numbers that the big screen gets
 let fighting = false, news = -9, locked = 0, casts = [], shields = new Map();
@@ -14,15 +14,18 @@ export function quick(page) {
   const done = () => {
     const drawn = path, turned = high - low; path = null; const learning = page.page.page === 'learn', now = clock();
     if (!(learning || (page.page.page === 'duel' && fighting && now - news < 1)) || now < locked) return; // the big screen sends news all the time, except when the duel is paused
-    const r = read(drawn, turned), kind = rules.spells.find(k => k.shape === r.gesture);
-    if (!r.gesture) { if (r.closest) locked = now + rules.fizzleLock + .1; return; }
+    const r = read(drawn, turned), foes = page.coming.filter(s => !shields.has(s.id)).sort((a, b) => a.at - b.at), kindly = s => s.window / rules.perfectWindow || 1;
+    const curse = foes.find(s => s.shape === 'vee'); if (curse) { if (learning) { if (r.gesture === 'circle' || r.turned) r.meant = 'twist'; } else r.meant = meant(r, 'vee', curse.at - now, kindly(curse)); }
+    const gesture = r.meant ?? r.gesture, kind = rules.spells.find(k => k.shape === gesture);
+    if (!gesture) { if (r.closest) locked = now + rules.fizzleLock + .1; return; }
     if (kind) {
       if (learning ? page.page.block || page.page.shape !== kind.shape : page.look.mana < need(kind) + .01) return;
       casts.push({ shape: kind.shape, at: now, mana: learning ? 0 : need(kind) }); page.look.mana = Math.max(0, page.look.mana - (learning ? 0 : need(kind)));
       return show({ fx: 'Launch', shape: kind.shape, color: kind.color, buzz: [30] }, kind.name + '!');
     }
-    const s = page.coming.filter(s => !shields.has(s.id)).sort((a, b) => a.at - b.at).find(s => rules.spells.find(k => k.shape === s.shape)?.counters.includes(r.gesture));
+    const s = foes.find(s => rules.spells.find(k => k.shape === s.shape)?.counters.includes(gesture));
     if (!s || s.at - now < .05) return;
+    const over = s.at - now - soonest(r, kindly(s)); if (over > -.03) { if (over > .03 && !learning) locked = now + rules.earlyLock; return; } // too early, or nearly so: the big screen says it
     shields.set(s.id, now); show({ fx: 'Block', id: s.id, shape: s.shape, color: '#FFFFFF', buzz: [40] }, 'Blocked');
   };
   return {

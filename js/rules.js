@@ -2,6 +2,9 @@
 export const rules = {
   // All times are in seconds.
   perfectWindow: .2,   // counter this close to impact and the spell is sent back
+  blockWindow: .5,     // a counter earlier than this before impact is too early: the shield is gone before the spell is there
+  circleWindow: .75,   // a circle also blocks the curse, whose sign is a round arrow. It takes longer to draw, so it may be done sooner
+  earlyLock: .25,      // pause after a shield that came too early
   lateGrace: .15,      // counter this soon after impact and you take half damage
   returnSpeedup: .85,  // flight time is multiplied by this on every return
   minFlight: .5,       // rallies never get faster than this
@@ -22,6 +25,10 @@ const CountdownTime = 3, RoundOverTime = 3, RematchDelay = 1.5;
 let made = 0;
 /** broken: the target answered with the wrong counter. kindness stretches the time to react. learner: only practice, for this player. */
 const spellOf = (kind, from, launched, arrives, more) => ({ id: ++made, kind, from, target: 1 - from, launched, arrives, returns: 0, broken: false, kindness: 1, learner: -1, ...more });
+/** What a drawing means to someone at whom a spell is flying: near the curse, a circle or half a turn of the wrist is meant as its block. left: seconds until it lands. */
+export const meant = (reading, shape, left, kindness = 1) => shape === 'vee' && left <= rules.circleWindow * kindness && (reading.gesture === 'circle' || (reading.turned && left <= rules.blockWindow * kindness)) ? 'twist' : reading.gesture;
+/** How soon before it lands a spell may be blocked with this drawing. */
+export const soonest = (reading, kindness = 1) => (reading.gesture === 'circle' ? rules.circleWindow : rules.blockWindow) * kindness;
 const least = (list, by) => list.reduce((a, b) => by(b) < by(a) ? b : a);
 
 /** Tells happened(event) about everything: { what, p, spell, damage, note, near }. p is whoever it happened to: the caster, the blocker, the one who got hit, the winner. */
@@ -57,8 +64,9 @@ export class DuelGame {
     if (this.fighters.every(f => f.ready)) { for (const f of this.fighters) f.wins = f.casts = f.blocks = f.perfects = 0; this.round = this.rally = 0; this.#startRound(); }
   }
   /** A finished drawing. gesture is null when it was unreadable. age: how long ago the thumb let go, when that is known better than lag. */
-  cast(p, gesture, now, age = this.fighters[p].lag) {
-    this.advance(now); const me = this.fighters[p];
+  cast(p, drawing, now, age = this.fighters[p].lag) {
+    this.advance(now); const me = this.fighters[p], reading = drawing?.closest === undefined ? { gesture: drawing } : drawing;
+    const curse = this.spells.filter(s => s.target === p && !s.broken && s.kind.shape === 'vee').sort((a, b) => a.arrives - b.arrives)[0], gesture = curse ? meant(reading, 'vee', curse.arrives - this.now + age, curse.kindness) : reading.gesture;
     if (gesture && (this.phase === 'Ready' || this.phase === 'MatchOver')) this.getReady(p, now);
     if (this.phase !== 'Fight' || this.now < me.lockedUntil) return;
     const kind = rules.spells.find(s => s.shape === gesture);
@@ -68,18 +76,19 @@ export class DuelGame {
       if (wait > rules.manaPatience) return this.#say('NoMana', p);
       me.charging = kind;
       if (wait === 0) this.#release(p); else this.#say('Charging', p);
-    } else this.#counter(p, gesture, age);
+    } else this.#counter(p, gesture, age, reading);
   }
   reset() { this.phase = 'Ready'; this.spells = []; this.#fresh(); for (const f of this.fighters) { f.wins = 0; f.ready = false; } }
 
   #release(p) { const me = this.fighters[p], kind = me.charging; me.charging = null; me.mana -= kind.mana; me.casts++; this.#launch(kind, p, 0); }
-  #counter(p, gesture, age) {
+  #counter(p, gesture, age, reading) {
     const me = this.fighters[p], incoming = this.spells.filter(s => s.target === p && !s.broken).sort((a, b) => a.arrives - b.arrives);
     if (!incoming.length) return this.#say('Whiff', p);
     const spell = incoming.find(s => s.kind.counters.includes(gesture));
     if (!spell) { incoming[0].broken = true; return this.#say('Wrong', p, incoming[0]); }
     const early = spell.arrives - this.now + age;
     if (early < 0) return early < -rules.lateGrace * spell.kindness - 1e-6 ? this.#hit(spell, 1, 'Hit') : this.#hit(spell, .5, 'Late');
+    if (early > soonest(reading, spell.kindness) + 1e-6) { me.lockedUntil = this.now + rules.earlyLock; return this.#say('Early', p, spell); }
     this.spells = this.spells.filter(s => s !== spell);
     if (early > rules.perfectWindow * spell.kindness) { me.blocks++; return this.#say('Block', p, spell); }
     me.perfects++; this.rally = Math.max(this.rally, spell.returns + 1); this.#say('Perfect', p, spell);
@@ -111,7 +120,7 @@ export class DuelGame {
 
 /** What a gesture looks like, and what to do to make it. */
 export const nameOf = g => ({ zigzag: 'a Z', circle: 'a circle', triangle: 'a triangle', vee: 'a V', up: 'a flick up', down: 'a flick down', left: 'a sideways swipe', right: 'a sideways swipe' })[g] ?? 'a twist';
-export const howTo = g => ({ up: 'Flick up', down: 'Flick down', left: 'Swipe sideways', right: 'Swipe sideways', twist: 'Twist your wrist' })[g] ?? 'Draw ' + nameOf(g);
+export const howTo = g => ({ up: 'Flick up', down: 'Flick down', left: 'Swipe sideways', right: 'Swipe sideways', twist: 'Twist your wrist or draw a circle' })[g] ?? 'Draw ' + nameOf(g);
 
 /** Teaches one player the spells and then their blocks, one small success at a time. Nobody gets hurt. */
 const LessonFlight = 3, Kindness = 1.75, Rest = 1.6, count = rules.spells.length;
@@ -133,8 +142,8 @@ export class Training {
     }
     if (!this.done && this.block && !this.spells.length && now >= this.next) this.#launch(1 - this.me, LessonFlight, now);
   }
-  cast(gesture, now, lag = 0) {
-    this.advance(now); const { me, kind } = this;
+  cast(drawing, now, lag = 0) {
+    this.advance(now); const { me, kind } = this, reading = drawing?.closest === undefined ? { gesture: drawing } : drawing; let { gesture } = reading;
     if (this.done) return;
     if (!this.block) {
       if (gesture === kind.shape) { this.#launch(me, kind.flight, now); this.#next(now); }
@@ -143,10 +152,12 @@ export class Training {
     }
     const spell = this.spells.find(s => s.from !== me);
     if (!spell) return this.say('Whiff', me, null, 'Wait for the spell');
+    const early = spell.arrives - now + lag; if (kind.shape === 'vee' && (gesture === 'circle' || reading.turned)) gesture = 'twist';
     if (!gesture) return this.say('Fizzle', me);
     if (!kind.counters.includes(gesture)) return this.say('Wrong', me, spell, `That was ${nameOf(gesture)}. ${howTo(kind.counters[0])}`);
+    if (early > soonest(reading, Kindness)) return this.say('Early', me, spell, 'Right, but wait until the ring has nearly closed');
     this.spells = this.spells.filter(s => s !== spell);
-    this.say(spell.arrives - now + lag > rules.perfectWindow * Kindness ? 'Block' : 'Perfect', me, spell);
+    this.say(early > rules.perfectWindow * Kindness ? 'Block' : 'Perfect', me, spell);
     this.#next(now);
   }
   #next(now) { this.step++; this.next = now + (this.step === count ? Rest * 2 : Rest); this.say(this.done ? 'Learned' : 'Lesson', this.me); } // blocking is new, so leave time to read
@@ -171,7 +182,7 @@ export class Bot {
     if (what !== 'Launch' || p === this.me) return;
     let roll = Math.random(), at, gesture = spell.kind.counters[0];
     if (roll < skill.perfect) at = spell.arrives - between(.03, rules.perfectWindow);
-    else if ((roll -= skill.perfect) < skill.block) at = Math.max(game.now + .45, spell.arrives - between(.22, .5));
+    else if ((roll -= skill.perfect) < skill.block) at = Math.max(game.now + .45, spell.arrives - between(.22, .45));
     else if ((roll -= skill.block) < skill.late) at = spell.arrives + between(.02, rules.lateGrace);
     else if (roll - skill.late < skill.wrong) { at = spell.arrives - between(.1, .4); gesture = rules.spells.find(s => s !== spell.kind).counters[0]; }
     else return;

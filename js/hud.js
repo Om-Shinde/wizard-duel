@@ -3,7 +3,7 @@ import { spellColor } from './stage.js';
 import { recipes } from './shaders.js';
 
 const White = [1, 1, 1], Soft = [.72, .74, .84], Dim = [.45, .48, .60], Gold = [1, .74, .34], Ink = [.030, .010, .018], Black = [0, 0, 0], Azure = [.10, .48, 1], Crimson = [1, .07, .13];
-const Help = [['zigzag', 'Lightning', 'flick up'], ['circle', 'Fireball', 'swipe sideways'], ['triangle', 'Ice spikes', 'flick down'], ['vee', 'Shadow curse', 'twist your wrist']];
+const Help = [['zigzag', 'Lightning', 'flick up'], ['circle', 'Fireball', 'swipe sideways'], ['triangle', 'Ice spikes', 'flick down'], ['vee', 'Shadow curse', 'twist or circle']];
 const kindOf = s => Math.max(0, Help.findIndex(h => h[0] === s)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), dim = (c, k) => c.map(x => x * k);
 
 const V = 'uniform vec4 Rect; uniform vec2 Room; out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p = (Rect.xy + uv * Rect.zw) / Room * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0., 1.); }';
@@ -94,19 +94,19 @@ export class Hud {
   drawBook(y) { Help.forEach(([shape, spell, block], i) => { const x = this.mid - 664 + i * 334, c = spellColor(shape); this.plate(x, y, 326, 84, { tint: dim(c, .5), notch: 10, glass: .8 }); this.sigil(shape, false, x + 48, y + 42, 19, c, .8); this.text(spell, x + 88, y + 27, 27, White); this.sigil(shape, true, x + 100, y + 59, 8.5, Gold, .3, 1, .16); this.text('block: ' + block, x + 120, y + 58, 19, Soft); }); }
   /** Who is standing there, and whether they are ready. */
   drawSeat(p, s) {
-    const f = s.f[p], w = this.stage.wizards[p], at = this.spot([w.base[0], w.base[1], w.base[2] + 296]); if (!at) return; const c = w.color, computer = s.computer && f.here && f.name === 'Computer', under = computer ? s.level.toLowerCase() : !f.here ? s.mine === undefined ? 'waiting for a phone' : p === s.mine ? 'you: scan the code' : 'your friend' : f.ready ? 'READY' : this.free ? 'here' : 'cast any spell to be ready', name = f.name.toUpperCase();
+    const f = s.f[p], w = this.stage.wizards[p], at = this.spot([w.base[0], w.base[1], w.base[2] + 296]); if (!at) return; const c = w.color, computer = s.computer && f.here && f.name === 'Computer', under = computer ? s.level.toLowerCase() : !f.here ? s.mine === undefined ? 'waiting for a phone' : p === s.mine ? 'you: scan the code' : 'your friend' : f.ready ? 'READY' : this.free ? f.line ? 'here, ' + f.line : 'here' : 'cast any spell to be ready', name = f.name.toUpperCase();
     const room = Math.max(230, this.measure(name, 31, false, 180) + 60, this.measure(under, 20) + 50), x = clamp(at[0], room / 2 + 8, this.wide - room / 2 - 8), y = at[1]; this.plate(x - room / 2, y - 40, room, 80, { hover: f.ready ? .5 : 0, tint: dim(c, f.here ? .55 : .15), notch: 10, glass: .74 });
     this.text(name, x, y - 14, 31, f.here ? mix(c, White, .6) : Dim, { align: .5, spacing: 180 }); this.text(under, x, y + 18, 20, f.ready ? Gold : Soft, { align: .5, bold: f.ready, spacing: f.ready ? 180 : 0 });
   }
   drawLesson(p, s) {
     const f = s.f[p], l = f.lesson; if (!l) return; const c = spellColor(l.shape), x = this.mid + (p ? this.aside : -this.aside); this.plate(x - 260, 64, 520, 190, { tint: dim(c, .45), notch: 14, glass: .82 }); this.text(`${f.name}   ·   lesson ${Math.min(l.step + 1, l.steps)} of ${l.steps}`, x, 96, 22, Soft, { align: .5 });
-    this.text(l.title.toUpperCase(), x, 140, 42, mix(c, White, .55), { align: .5, spacing: 120 }); this.within(l.todo, x, 184, 27, 480, White); for (let i = 0; i < l.steps; i++) this.gem(x + (i - (l.steps - 1) / 2) * 27, 223, i === l.step ? 9 + Math.sin(this.now * 5) : 7, i <= l.step, i === l.step ? White : Gold);
+    const title = l.title.toUpperCase(), fits = Math.min(42, 42 * 385 / this.measure(title, 42, false, 120)); this.text(title, x, 140, fits, mix(c, White, .55), { align: .5, spacing: 120 }); this.within(l.todo, x, 184, 27, 480, White); for (let i = 0; i < l.steps; i++) this.gem(x + (i - (l.steps - 1) / 2) * 27, 223, i === l.step ? 9 + Math.sin(this.now * 5) : 7, i <= l.step, i === l.step ? White : Gold);
   }
 
   // ---------------------------------------------------------------- the duel
   drawFighter(p, s, dt) {
     const f = s.f[p], side = this.side, long = Math.min(640, this.mid - side - (this.touch ? 56 : 44)), x = p ? this.wide - side - long : side, c = this.stage.wizards[p].color; this.ghost[p] = f.hp > this.ghost[p] ? f.hp : Math.max(f.hp, this.ghost[p] - dt * .28); const edge = p ? x + long - 4 : x + 4, far = p ? x + 4 : x + long - 4, into = p ? -1 : 1;
-    this.text(f.name.toUpperCase(), edge, 40, 31, mix(c, White, .6), { align: p, spacing: 220 }); this.text(s.computer && !s.demo && f.name === 'Computer' ? s.level.toLowerCase() : f.beginner ? 'beginner help' : '', far, 43, 20, Dim, { align: 1 - p });
+    this.text(f.name.toUpperCase(), edge, 40, 31, mix(c, White, .6), { align: p, spacing: 220 }); this.text(s.computer && !s.demo && f.name === 'Computer' ? s.level.toLowerCase() : [f.beginner && 'beginner help', f.line].filter(Boolean).join('  '), far, 43, 20, Dim, { align: 1 - p });
     this.paint('hudBar', x, 64, long, 34, { Color: dim(c, f.hp < .25 ? 1.1 + .5 * Math.sin(this.now * 9) : .95), Fill: f.hp, Ghost: this.ghost[p], Flip: p }); this.paint('hudBar', x, 105, long, 15, { Color: [.24, .26, 1], Fill: f.mana, Ghost: 0, Flip: p });
     const { roundsToWin: n, spells } = this.stage.rules; for (let i = 0; i < n; i++) this.gem(edge + into * (12 + i * 30), 146, 11, i < f.wins, i < f.wins ? Gold : White);
     spells.forEach(({ Shape: shape, mana }, i) => { const can = f.mana >= mana - .001, waiting = f.charging === shape; this.sigil(shape, false, far - into * (16 + (spells.length - 1 - i) * 42), 148, 10.5, spellColor(shape), waiting ? 1.4 + Math.sin(this.now * 14) : can ? .9 : 0, can || waiting ? 1 : .26, .15); });
@@ -116,8 +116,8 @@ export class Hud {
     const taken = []; for (const v of this.stage.spells) {
       if (v.learner === v.from) continue; const at = this.spot([v.pos[0], v.pos[1], v.pos[2] + 112]); if (!at) continue; for (const t of taken) if (Math.abs(t[0] - at[0]) < 190 && Math.abs(t[1] - at[1]) < 104) at[1] = t[1] - 106; taken.push(at); const c = spellColor(v.shape), [x, y] = at; // two close together: one above the other
       if (v.broken) { this.sigil(v.shape, false, x, y, 20, c, 0, .35); this.text('×', x, y - 4, 84, [1, .10, .06], { align: .5, bold: true }); continue; }
-      const from = 1.15, hints = this.settings.hints, now = v.left < v.window, rx = hints ? x + 40 : x; // seconds before landing at which the ring appears, the same for every spell so that it can be learnt
-      this.paint('hudRing', rx - 84, y - 84, 168, 168, { Near: Math.max(v.left, 0) / from, Zone: v.window / from, Fade: clamp((from + .15 - v.left) * 6, .45, 1), Color: mix(c, White, .5) }); if (hints) this.sigil(v.shape, false, x - 70, y, 19, c); this.sigil(v.shape, hints, rx, y, hints ? 14.5 : 16, now ? Gold : hints ? White : c, now ? 1.5 : .6, 1, .17);
+      const from = 1.15, hints = this.settings.hints, now = v.left < v.window, open = v.left < v.open, rx = hints ? x + 40 : x; // seconds before landing at which the ring appears, the same for every spell so that it can be learnt
+      this.paint('hudRing', rx - 84, y - 84, 168, 168, { Near: Math.max(v.left, 0) / from, Zone: v.window / from, Fade: clamp((from + .15 - v.left) * 6, .45, 1), Color: mix(c, White, .5) }); if (hints) this.sigil(v.shape, false, x - 70, y, 19, c); this.sigil(v.shape, hints, rx, y, hints ? 14.5 : 16, now ? Gold : hints ? White : c, now ? 1.5 : open ? 1.1 : .2, open ? 1 : .35, .17);
     }
   }
   /** Words over the wizards; higher where a plate with their name hangs, and under the card in a lesson. */

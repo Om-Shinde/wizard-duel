@@ -69,10 +69,10 @@ class Line {
     const pc = this.pc = relayOnly || !globalThis.RTCPeerConnection ? null : new RTCPeerConnection(Ice);
     if (!pc) return;
     pc.onicecandidate = e => { if (e.candidate?.candidate) { this.ice.push(e.candidate.toJSON()); this.#tellSoon(); } };
-    if (first) { this.#use(pc.createDataChannel('duel')); this.ready = pc.createOffer().then(d => pc.setLocalDescription(d)); } else pc.ondatachannel = e => this.#use(e.channel);
+    if (first) { this.#use(pc.createDataChannel('duel', { ordered: false })); this.ready = pc.createOffer().then(d => pc.setLocalDescription(d)); } else pc.ondatachannel = e => this.#use(e.channel);
   }
   get direct() { return this.channel?.readyState === 'open'; }
-  #use(channel) { this.channel = channel; channel.onmessage = e => this.#got(JSON.parse(e.data)); channel.onopen = () => { for (const r of this.recent) channel.send(JSON.stringify(r.o)); this.recent = []; this.changed?.(); }; channel.onclose = () => this.changed?.(); }
+  #use(channel) { this.channel = channel; channel.onmessage = e => { const o = JSON.parse(e.data); for (const x of o.before ?? []) this.#got(x); this.#got(o); }; channel.onopen = () => { for (const r of this.recent) channel.send(JSON.stringify(r.o)); this.recent = []; this.changed?.(); }; channel.onclose = () => this.changed?.(); }
 
   // Finding each other. Every note says all there is to say so far, so it does not matter when one is lost or comes twice.
   #tellSoon() { clearTimeout(this.telling); this.telling = setTimeout(() => this.tell(), 60); }
@@ -93,9 +93,12 @@ class Line {
   // They also say when they were sent, so that a movement can be shown at the pace of the hand.
   send(m) { this.#send({ m, t: Math.round(now() * 1000) }); }
   #send(o) {
-    if (this.over) return; o.n = this.sent++; if (this.direct) return this.channel.send(JSON.stringify(o));
+    if (this.over) return; o.n = this.sent++; if (this.direct) return this.#say(o);
     const at = now(); this.recent = this.recent.filter(r => r.at > at - 3); this.recent.push({ o, at }); for (const b of this.#ways()) b.want(this);
   }
+  /** Straight to the other side, together with what was said in the last moment: when the air swallows one message, the next one makes up for it instead of everything waiting until it is sent again.
+      The end of a drawing has no next one, so it is said twice. */
+  #say(o) { const at = now(), last = this.last = (this.last ?? []).filter(r => r.at > at - .12).slice(-3); this.channel.send(JSON.stringify({ ...o, before: last.map(r => r.o) })); last.push({ o, at }); if (o.m?.t === 'up') for (const ms of [12, 30]) setTimeout(() => this.direct && this.channel.send(JSON.stringify(o)), ms); }
   /** The boards to use: only the game's own one while the other side is heard through it, which is every second. Otherwise all of them, and they then also get what was said last. */
   #ways() { const all = this.boards(), own = all.find(b => b.own && b.open && now() - (this.heardOn.get(b) ?? -9) < 1.7); return own ? [own] : all; }
   /** Puts what is new since the last note on this board into another one. With no other board to make up for a loss, also a little of what was in the last one. */
