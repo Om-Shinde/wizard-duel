@@ -134,12 +134,13 @@ export class Host {
       if (m.all) line.got(m.all); else { await line.meet(m); line.tell(); }
     };
     this.boards = boards.map(url => new Board(url, lock.name + '/screen', heard, this.changed));
-    setInterval(() => { for (const line of this.lines.values()) if (!line.over) line.ping(); }, 1000);
+    if (this.over) return this.close(); this.beat = setInterval(() => { for (const line of this.lines.values()) if (!line.over) line.ping(); }, 1000);
   }
+  close() { this.over = true; clearInterval(this.beat); setTimeout(() => { for (const b of this.boards) b.close(); }, 500); }
   #welcome(which, id, note) {
     const line = new Line(false, note, () => this.boards); this.lines.set(which, line);
     const gone = () => { if (!line.gone) { line.gone = true; phone?.left(); setTimeout(() => this.lines.delete(which), 60000); } };
-    const phone = this.arrive(String(id).slice(0, 64), { send: o => line.send(o), close: () => { line.close(); gone(); } });
+    const phone = this.arrive(String(id).slice(0, 64), { send: o => line.send(o), close: () => { line.close(); gone(); }, get direct() { return line.direct; }, get silence() { return now() - line.heardAt; } });
     line.onmessage = (o, t) => { phone?.lag(line.lag); phone?.hear(o, t); }; line.onbye = () => { line.close(); gone(); };
     if (!phone) setTimeout(() => line.close(), 400);
     return line;
@@ -148,9 +149,10 @@ export class Host {
 
 /** The phone's end. Looks like a WebSocket, so that the page need not know the difference. */
 export class PhoneLine {
-  static #shared; // the boards stay connected when a line is made anew
+  static #shared; static #secret; // the boards stay connected when a line is made anew
   /** Connects to the boards ahead of time, so that the wand answers at once. */
   static warm(secret) {
+    if (secret !== PhoneLine.#secret) { PhoneLine.#shared?.then(a => a.boards.forEach(b => b.close())); PhoneLine.#shared = undefined; PhoneLine.#secret = secret; } // another screen
     return PhoneLine.#shared ??= (async () => {
       const lock = await lockOf(secret), me = random(9), fresh = once(), all = { lock, me, line: null, boards: [] };
       const heard = async bytes => { const m = await lock.open(bytes); if (m && fresh(m.id)) all.line?.heard(m); };
@@ -170,7 +172,7 @@ export class PhoneLine {
     };
     this.tell = () => line.tell();
     line.changed = () => line.direct && this.#opened();
-    line.onmessage = m => this.onmessage?.({ data: JSON.stringify(m) }); line.onbye = () => this.#end();
+    line.onmessage = (m, sent) => this.onmessage?.({ data: JSON.stringify(m), sent }); line.onbye = () => this.#end();
     line.tell(); const start = now();
     this.beat = setInterval(() => { if (!line.direct && (this.readyState === 0 || now() - start < 12)) line.tell(); if (now() - line.heardAt > (this.readyState ? 4 : 15)) this.#end(); }, 1000);
   }

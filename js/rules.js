@@ -87,7 +87,7 @@ export class DuelGame {
   }
   #launch(kind, from, returns) {
     const kindness = this.fighters[1 - from].beginner ? rules.beginnerTime : 1;
-    let arrives = this.now + Math.max(rules.minFlight, kind.flight * rules.returnSpeedup ** returns) * kindness;
+    let arrives = this.now + Math.max(rules.minFlight, kind.flight * rules.returnSpeedup ** returns) * kindness + (this.fighters[1 - from].away ?? 0); // away: how much later a screen far away gets to see it
     // Never ask anyone for two different counters at the same instant.
     for (const other of this.spells.filter(s => s.from === from).sort((a, b) => a.arrives - b.arrives)) if (Math.abs(arrives - other.arrives) < rules.arrivalGap) arrives = other.arrives + rules.arrivalGap;
     const spell = spellOf(kind, from, this.now, arrives, { returns, kindness });

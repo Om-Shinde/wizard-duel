@@ -5,12 +5,17 @@ import { Hud } from './hud.js';
 import { Sound } from './sound.js';
 import { Session } from './session.js';
 import { Host, random } from './link.js';
+import { FarHost, FarSession } from './far.js';
 import { qr } from './qr.js';
 
 const at = new URL('.', location.href.split(/[?#]/)[0]).href, $ = id => document.getElementById(id), Names = ['lightest', 'fastest', 'fast', 'good', 'high', 'best'], fail = e => { console.error(e); $('load').hidden = false; $('load').className = 'bad'; $('say').textContent = e.message || String(e); };
 const kept = (() => { try { return JSON.parse(localStorage.wizardDuel || '{}'); } catch { return {}; } })();
 
+const duel = /^#duel=([\w-]{12,})$/.exec(location.hash)?.[1]; // opened with a friend's invitation
+addEventListener('hashchange', () => location.reload());
+
 async function start() {
+  document.body.classList.add('stage');
   const canvas = $('view'), gfx = new Gfx(canvas), sound = new Sound(at + 'art/'), logo = new Image(); logo.src = at + 'art/logo.webp';
   await Promise.all([gfx.load(at + 'art/', k => { $('bar').style.transform = `scaleX(${k})`; }), document.fonts.load('400 20px "EB Garamond"'), document.fonts.load('700 20px "EB Garamond"'), logo.decode()]);
 
@@ -22,13 +27,23 @@ async function start() {
   };
   const fit = () => { const k = devicePixelRatio || 1; gfx.resize(Math.max(320, Math.round(innerWidth * k)), Math.max(200, Math.round(innerHeight * k)), Math.min(Levels.length - 1, Math.max(0, settings.level))); }; addEventListener('resize', fit); fit(); settings.save();
 
-  const stage = window.stage = new Stage(gfx, (n, v, p) => sound.play(n, v, p)), session = window.session = new Session(m => { stage.hear(m); window.heard?.(m); }), hud = window.hud = new Hud(gfx, stage, $('words'), settings, w => session.command(w)); hud.setLogo(logo);
+  let far = null; // the line to a friend's screen, once there is an invitation
+  const stage = window.stage = new Stage(gfx, (n, v, p) => sound.play(n, v, p)), say = m => { stage.hear(m); far?.hear(m); window.heard?.(m); }, session = window.session = duel ? new FarSession(say, duel) : new Session(say), hud = window.hud = new Hud(gfx, stage, $('words'), settings, w => (extra[w] ?? (() => session.command(w)))()); hud.setLogo(logo);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) stage.calm = .25;
   if (settings.chosen < 0) { settings.auto = Math.min(choose(gfx, stage), +(sessionStorage.wizardDuelMost ?? 5)); fit(); }
   const secret = sessionStorage.wizardDuel ||= random(12), link = window.link = new URL('w/', at) + location.search + '#' + secret; hud.setCode(qr(link));
   const about = gfx.gl.getExtension('WEBGL_debug_renderer_info'), name = about ? gfx.gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : ''; hud.crawls = /swiftshader|llvmpipe|software|basic render/i.test(name); // no graphics card at work
   const host = window.host = new Host(secret, (id, line) => session.join(id, line), () => { hud.online = host.online; }), born = performance.now();
   setInterval(() => { hud.online = host.online; hud.trouble = host.online || performance.now() - born < 9000 ? '' : navigator.onLine === false ? 'No internet, so no phone can join. You can still watch a demo' : 'Phones cannot reach this page right now. Trying again…'; if (document.hidden) session.update(); }, 500);
+
+  // A friend far away: the invitation is a link with a secret of its own, which stays good until this page is closed or the duel is ended
+  const news = () => { hud.inviting = !!far; $('news').textContent = far?.here ? 'Your friend is here!' : 'Waiting for your friend to open it…'; if (far?.here && !met) { met = true; hud.tell('Your friend is here'); setTimeout(() => { $('invite').hidden = true; }, 1300); } else if (!far?.here) met = false; };
+  const invite = show => { sessionStorage.wizardFar ||= random(12); far = window.far ??= new FarHost(session, sessionStorage.wizardFar, () => news()); $('friend').value = at + location.search + '#duel=' + sessionStorage.wizardFar; $('copy').textContent = 'Copy the link'; $('send').hidden = !navigator.share; news(); if (show) $('invite').hidden = false; };
+  const extra = { invite: () => invite(true), endfar: () => { far?.close(); far = window.far = null; delete sessionStorage.wizardFar; news(); }, leave: () => { location.href = at + location.search; } }; let met = false;
+  $('friend').onclick = () => $('friend').select(); $('done').onclick = () => { $('invite').hidden = true; }; $('invite').onclick = e => { if (e.target === $('invite')) $('invite').hidden = true; }; $('send').onclick = () => navigator.share({ title: 'Wizard Duel', text: 'I challenge you to a wizard duel. Open this on a computer or a tablet:', url: $('friend').value }).catch(() => {});
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('friend').value); } catch { $('friend').select(); document.execCommand('copy'); } $('copy').textContent = 'Copied. Now send it to your friend'; };
+  if (!duel && sessionStorage.wizardFar) invite(false); // the page was loaded again: the friend finds it once more
+  canvas.onclick = () => {}; // otherwise iPhones do not count a tap on the picture as a click
 
   for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => sound.wake(), { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden && session.playing && !session.paused && !session.demo) session.command('pause'); });
@@ -55,7 +70,12 @@ function choose(gfx, stage) {
   for (let l = Levels.length - 1; l > 0; l--) if (few + each * (Math.min(Levels[l].pixels, size[0] * size[1]) - p) < (l > 4 ? 7 : 10)) return l; return 0;
 }
 
-// On a phone this page is the wrong one: here is the stage, the phone is the wand
+// On a phone there is a choice to make: it can be a wand, or the big screen for two other phones
+const root = document.documentElement, alone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700 && !location.search.includes('anyway')) {
-  $('load').className = 'phone'; $('say').textContent = 'Open this page on a computer or a TV. It shows a code there: scan it, and this phone becomes your wand.'; const b = $('share'); b.hidden = false; b.onclick = async () => { const url = at; try { if (navigator.share) await navigator.share({ title: 'Wizard Duel', url }); else { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; } } catch { } };
+  $('load').className = 'phone'; $('say').textContent = duel ? 'A friend far away challenges you to a duel! Best open this link on a computer or a tablet, and scan the code there with this phone.' : 'What should this phone be?'; $('ways').hidden = false; $('share').classList.toggle('main', !!duel); $('wand').classList.toggle('main', !duel); $('wand').hidden = !!duel; if (duel) { $('ways').prepend($('share')); $('big').querySelector('small').textContent = 'another phone is your wand'; }
+  $('wand').onclick = () => { location.href = 'w/' + location.search; };
+  $('share').onclick = async () => { const url = duel ? location.href : at; try { if (navigator.share) await navigator.share({ title: 'Wizard Duel', url }); else { await navigator.clipboard.writeText(url); $('share').textContent = 'Copied'; } } catch { } };
+  $('big').onclick = async () => { $('ways').hidden = $('tip').hidden = true; $('load').className = ''; $('say').textContent = 'Lighting the braziers…'; try { await (root.requestFullscreen ?? root.webkitRequestFullscreen)?.call(root, { navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { } start().catch(fail); };
+  if (window.DeviceMotionEvent?.requestPermission && !root.requestFullscreen && !root.webkitRequestFullscreen && !alone) { $('tip').hidden = false; $('tip').textContent = 'As the big screen without the browser’s buttons: first tap the share button, choose “Add to Home Screen”, and open it from there.'; }
 } else start().catch(fail);
