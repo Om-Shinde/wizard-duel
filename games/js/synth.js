@@ -39,6 +39,9 @@ const Sounds = {
   snare: [.32, () => { const s = sweep(260, 175, 30); let p = 0; return (t, i, r) => { const n = noise(), h = n - p; p = n; return h * .5 * Math.exp(-t * 17) + s(t, r) * Math.exp(-t * 24) * .55; }; }],
   hat: [.09, () => { let p = 0; return t => { const n = noise(), h = n - p; p = n; return h * .32 * Math.exp(-t * 55); }; }],
   tom: [.5, () => { const s = sweep(210, 105, 16); return (t, i, r) => s(t, r) * Math.exp(-t * 8) * .9 + noise() * Math.exp(-t * 90) * .2; }],
+  floor: [.7, () => { const s = sweep(135, 68, 13); return (t, i, r) => Math.tanh(s(t, r) * Math.exp(-t * 6) * 1.4) * .95 + noise() * Math.exp(-t * 90) * .2; }],
+  ride: [1.3, () => { let p = 0; return t => { const n = noise(), h = n - p; p = n; return h * .1 * Math.exp(-t * 6) + ring(t, [[2960, .16], [4730, .12], [6120, .08]], 3.2) + ring(t, [[5400, .25]], 40); }; }],
+  rim: [.09, () => t => ring(t, [[820, .5], [1710, .45], [2400, .2]], 60) + noise() * Math.exp(-t * 200) * .3],
   crash: [1.8, () => { let p = 0; return t => { const n = noise(), h = n - p; p = n; return (h * .4 + ring(t, [[3170, .05], [4410, .05], [5230, .04]], 1)) * Math.exp(-t * 2.8); }; }],
   stick: [.06, () => t => ring(t, [[1900, .6], [2900, .3]], 80)], chuck: [.06, () => { const a = low(.35); return t => a(noise()) * Math.exp(-t * 70) * .7; }],
   // The party

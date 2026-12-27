@@ -12,15 +12,22 @@ const flash = (c, ms = 260) => { const f = $('flash'); f.style.background = c; f
 
 // ---- what the phone feels ----
 // up: where the sky is, seen from the phone (x to its right, y to its top, z out of the glass). The gyroscope turns it at once, gravity slowly puts it right.
-let up = [0, .3, .95], turn = [0, 0, 0], yaw = 0, shove = 0, last = 0;
+// front: the way straight on, kept level, so that the phone knows how far it is turned to the side however it is held
+let up = [0, .3, .95], front = [0, .95, -.3], turn = [0, 0, 0], shove = 0, last = 0;
 const deg = 180 / Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), size = v => Math.hypot(...v), tip = () => Math.asin(clamp(up[1], -1, 1)) * deg; // tip: how high the top of the phone points, in degrees
+/** Something that stands still in the room, seen from a phone that turns by w for dt seconds. Exact, as a drummer turns it by twenty degrees between two readings. */
+function rotate(v, w, dt) { const n = size(w), a = -n * dt; if (n < 1e-6) return v; const k = w.map(q => q / n), c = Math.cos(a), s = Math.sin(a), d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c); return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * d, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * d, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * d]; }
 function motion(e) {
   const a = e.accelerationIncludingGravity, r = e.rotationRate, now = clock(), dt = clamp((now - last) / 1000, .001, .1); last = now; if (a?.x == null) return;
-  if (r?.alpha != null) { sensing = true; const w = turn = [r.alpha, r.beta, r.gamma].map(v => v / deg); up = [up[0] - (w[1] * up[2] - w[2] * up[1]) * dt, up[1] - (w[2] * up[0] - w[0] * up[2]) * dt, up[2] - (w[0] * up[1] - w[1] * up[0]) * dt]; yaw += (w[0] * up[0] + w[1] * up[1] + w[2] * up[2]) * dt; }
-  const g = [a.x, a.y, a.z].map(v => iPhone ? -v : v), n = size(g), off = Math.abs(n - 9.81), k = off < .6 ? .1 : off < 2.5 ? .03 : .004; if (n > 3) up = up.map((v, i) => v + (g[i] / n - v) * k); const m = size(up) || 1; up = up.map(v => v / m);
+  if (r?.alpha != null) { sensing = true; const w = turn = [r.alpha, r.beta, r.gamma].map(v => v / deg); const span = e.interval > 1 ? e.interval / 1000 : e.interval, step = span > .004 && dt < span * 1.8 ? span : dt; up = rotate(up, w, step); front = rotate(front, w, step); }
+  const g = [a.x, a.y, a.z].map(v => iPhone ? -v : v), n = size(g), off = Math.abs(n - 9.81), k = off < .6 ? .1 : off < 2.5 ? .03 : .004; if (n > 3) up = up.map((v, i) => v + (g[i] / n - v) * k); const m = size(up) || 1; up = up.map(v => v / m); level();
   const push = size(g.map((v, i) => v - up[i] * 9.81)); shove = Math.max(push, shove * Math.exp(-dt * 9));
   modes[mode]?.feel?.(dt, now, push);
 }
+const level = () => { const d = front[0] * up[0] + front[1] * up[1] + front[2] * up[2]; front = front.map((v, i) => v - up[i] * d); const m = size(front); front = m > .01 ? front.map(v => v / m) : [1, 0, 0]; };
+/** Where the top of the phone points: degrees to the right of straight on, and up. */
+const aim = () => { const side = front[2] * up[0] - front[0] * up[2]; return [Math.atan2(side, front[1]) * deg, tip()]; }; // side: the top seen along front x up, which is the right hand
+const center = () => { front = [0, 1, 0]; level(); };
 let since = {}; const every = (key, ms) => { const now = clock(); if (now - (since[key] ?? 0) < (ws?.direct ? ms : Math.max(ms, 110))) return false; since[key] = now; return true; };
 
 const modes = {
@@ -54,12 +61,15 @@ const modes = {
   },
   // A drumstick: the top of the phone swings down and stops
   drum: {
-    begin() { this.top = 0; this.at = 0; },
+    begin(old, was) { this.top = 0; this.at = 0; this.ready = clock() + (opt.settle ?? 0) * 1000; center(); clearTimeout(this.timer); this.timer = setTimeout(() => { if (mode === 'drum') { buzz(60); $('big').textContent = 'Hit!'; } }, (opt.settle ?? 0) * 1000); },
+    tell(m) { const a = aim(); send({ ...m, a: a.map(v => Math.round(v * 10) / 10) }); },
     feel(dt, now) {
+      if (now < this.ready && size(turn) < 2 && Math.abs(tip()) < 65) center(); // until the song begins, straight on is wherever the player points
+      if (every('aim', 33)) this.tell({ t: 'aim' });
       const down = -(turn[0] * up[2] - turn[2] * up[0]) / Math.max(.35, Math.sqrt(1 - up[1] * up[1])), any = Math.max(down, 0); if (any > this.top) this.top = any;
-      if (this.top > 4 && any < this.top * .72 && now - this.at > 110) { this.at = now; send({ t: 'hit', v: clamp(this.top / 12, .4, 1) }); buzz(18); flash(opt.color ?? '#fff', 140); this.top = 0; } if (any < 1) this.top = 0;
+      if (this.top > 4 && any < this.top * .72 && now - this.at > 110) { this.at = now; this.tell({ t: 'hit', v: clamp(this.top / 12, .4, 1) }); buzz(18); flash(opt.color ?? '#fff', 140); this.top = 0; } if (any < 1) this.top = 0;
     },
-    down() { send({ t: 'hit', v: .8 }); flash(opt.color ?? '#fff', 140); },
+    down(e) { if (sensing) send({ t: 'hit', v: .8, kick: 1 }); else send({ t: 'hit', v: .8, a: [(e.clientX / innerWidth - .5) * 110, (.5 - e.clientY / innerHeight) * 80] }); flash(opt.color ?? '#fff', 140); },
   },
   // Lean the phone left and right, or slide a finger
   lean: {
@@ -79,12 +89,12 @@ function hear(m) {
   if (m.t === 'show') {
     const old = opt, was = mode; if (was !== (m.mode ?? '')) modes[was]?.end?.(); mode = m.mode ?? ''; opt = m.opt ?? {};
     $('play').style.setProperty('--c', m.color ?? '#ffb347'); $('me').textContent = m.name ?? ''; $('art').textContent = m.art ?? ''; $('big').textContent = m.big ?? ''; $('hint').textContent = m.hint ?? '';
-    const box = $('more'); box.replaceChildren(...(m.buttons ?? []).map(b => { if (b.label) { const d = document.createElement('div'); d.className = 'label'; d.textContent = b.label; return d; } const e = document.createElement('button'); e.textContent = b.say; e.className = (b.main ? 'main ' : '') + (b.on ? 'on' : ''); e.dataset.do = b.do; e.onclick = () => { synth.play('pop', .5); send({ t: 'b', do: b.do }); }; return e; })); box.style.setProperty('--n', m.across ?? 1);
+    const box = $('more'); box.replaceChildren(...(m.buttons ?? []).map(b => { if (b.label) { const d = document.createElement('div'); d.className = 'label'; d.textContent = b.label; return d; } const e = document.createElement('button'); e.textContent = b.say; e.className = (b.main ? 'main ' : '') + (b.on ? 'on' : ''); e.dataset.do = b.do; e.onclick = () => { synth.play('pop', .5); if (b.do === 'center') return center(); send({ t: 'b', do: b.do }); }; return e; })); box.style.setProperty('--n', m.across ?? 1);
     modes[mode]?.begin?.(was === mode ? old : {}, was); if (!sensing && mode) setTimeout(helper, 0);
   }
   if (m.t === 'fx') { if (m.sound) synth.play(m.sound, m.volume ?? 1); if (m.buzz) buzz(m.buzz); if (m.flash) flash(m.flash, m.ms); if (m.big) $('big').textContent = m.big; if (m.hint != null) $('hint').textContent = m.hint; }
 }
-const helper = () => { if (sensing) return; const s = { gun: 'No motion sensor: hold a finger low on the glass, slide up to aim, let go to fire', strum: 'No motion sensor: tap to play', drum: 'No motion sensor: tap to hit', lean: 'Slide your finger left and right', shake: 'No motion sensor: tap quickly', toss: 'Tap to throw' }[mode]; if (s) $('hint').textContent = s; };
+const helper = () => { if (sensing) return; const s = { gun: 'No motion sensor: hold a finger low on the glass, slide up to aim, let go to fire', strum: 'No motion sensor: tap to play', drum: 'No motion sensor: the glass is your kit, tap left, middle or right', lean: 'Slide your finger left and right', shake: 'No motion sensor: tap quickly', toss: 'Tap to throw' }[mode]; if (s) $('hint').textContent = s; };
 $('play').addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
 $('play').onpointerdown = e => { if (!e.target.closest('button')) modes[mode]?.down?.(e); }; $('play').onpointermove = e => modes[mode]?.move?.(e); $('play').onpointerup = $('play').onpointercancel = e => modes[mode]?.up?.(e);
 setInterval(() => { if (!sensing && modes[mode]?.feel && (mode === 'gun' || mode === 'shake')) modes[mode].feel(.05, clock(), shove *= .8); }, 50);
@@ -100,4 +110,4 @@ document.querySelector('form').onsubmit = async e => {
   e.preventDefault(); $('name').blur(); memory.set('duelName', $('name').value.trim()); const asked = window.DeviceMotionEvent?.requestPermission?.(); synth.wake(); whole(); awake(); // iPhones ask first, and only right after a touch
   $('start').hidden = true; $('play').hidden = false; $('big').textContent = 'Joining…'; await asked?.catch(() => {}); addEventListener('devicemotion', motion); connect();
 };
-window.pad = { get sensing() { return sensing; }, get mode() { return mode; }, get opt() { return opt; }, get up() { return up; }, tip, get line() { return ws; } }; // for tests
+window.pad = { aim, get sensing() { return sensing; }, get mode() { return mode; }, get opt() { return opt; }, get up() { return up; }, tip, get line() { return ws; } }; // for tests
