@@ -34,7 +34,7 @@ async function start() {
   const secret = sessionStorage.wizardDuel ||= random(12), link = window.link = new URL('w/', at) + location.search + '#' + secret; hud.setCode(qr(link));
   const about = gfx.gl.getExtension('WEBGL_debug_renderer_info'), name = about ? gfx.gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : ''; hud.crawls = /swiftshader|llvmpipe|software|basic render/i.test(name); // no graphics card at work
   const host = window.host = new Host(secret, (id, line) => session.join(id, line), () => { hud.online = host.online; }), born = performance.now();
-  setInterval(() => { hud.online = host.online; hud.trouble = host.online || performance.now() - born < 9000 ? '' : navigator.onLine === false ? 'No internet, so no phone can join. You can still watch a demo' : 'Phones cannot reach this page right now. Trying again…'; if (document.hidden) session.update(); }, 500);
+  setInterval(() => { hud.online = host.online; $('others').hidden = session.playing; hud.trouble = host.online || performance.now() - born < 9000 ? '' : navigator.onLine === false ? 'No internet, so no phone can join. You can still watch a demo' : 'Phones cannot reach this page right now. Trying again…'; if (document.hidden) session.update(); }, 500);
 
   // A friend far away: the invitation is a link with a secret of its own, which stays good until this page is closed or the duel is ended
   const news = () => { hud.inviting = !!far; $('news').textContent = far?.here ? 'Your friend is here!' : 'Waiting for your friend to open it…'; if (far?.here && !met) { met = true; hud.tell('Your friend is here'); setTimeout(() => { $('invite').hidden = true; }, 1300); } else if (!far?.here) met = false; };
