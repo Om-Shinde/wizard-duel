@@ -1,6 +1,8 @@
 // The air band. Nobody can play a wrong note: the song knows the notes, the players bring the timing. Whoever stops playing leaves a hole in the music.
 import { Songs, Levels, Kits, Kick, write, part } from './songs.js';
 import { Stage3D } from './stage3d.js';
+import { spot } from './close.js';
+const drumSpot = (d, y) => { const p = spot(d); return [p[0], p[1] + y, p[2] - (d.metal ? .2 : .28)]; }; // the name stands on the near side of the drum
 const Kinds = { guitar: { art: '🎸', name: 'Guitar', mode: 'strum', how: 'Strum the air beside you' }, drums: { art: '🥁', name: 'Drums', mode: 'drum', how: 'Hold it like a stick. Point at a drum, then hit it' }, keys: { art: '🎹', name: 'Keys', mode: 'lean', how: 'Lean left and right to catch the notes' } };
 let stage; // the 3D picture is made once and kept
 const Good = .085, Ok = .19, Ahead = 2.1, Titles = [[.93, 'Superstar'], [.8, 'Headliner'], [.6, 'Local hero'], [.35, 'Garage talent'], [0, 'Air player']];
@@ -78,8 +80,8 @@ export class Band {
   draw(g, W, H, t) {
     const beat = this.phase === 'play' ? Math.pow(1 - (((this.now / this.sheet.beat) % 1) + 1) % 1, 2) : .3, e = this.energy, n = Math.max(1, this.crew.length), floor = 330;
     if (stage && !stage.lost) { // the 3D picture lies behind this one, which only has the notes and words
-      g.clearRect(0, 0, W, H); const folk = this.crew.map(c => ({ what: c.what, color: c.p.color, arm: c.arm, dir: c.dir, x: c.x, aim: [c.aim[0] - c.turn[0], c.aim[1]], kit: c.kit ?? Kits[c.level], struck: c.struck, joy: Math.min(1, (c.run ?? 0) / 10) })), bots = this.phase === 'pick' ? Object.keys(Kinds).filter(k => !this.crew.some(c => c.what === k)).map(k => ({ what: k, bot: true, color: '#8d9ab0', kit: Kits[1], aim: [0, 20], x: .5 })) : Object.values(this.bots ?? {});
-      stage.draw({ folk: [...folk, ...bots], t, dt: t - (this.drawn ?? t), beat, energy: e, fire: this.song.key === 'camp', lift: .5 }); this.drawn = t;
+      g.clearRect(0, 0, W, H); const folk = this.crew.map(c => ({ what: c.what, color: c.p.color, arm: c.arm, dir: c.dir, x: c.x, aim: [c.aim[0] - c.turn[0], c.aim[1]], kit: c.kit ?? Kits[c.level], struck: c.struck, over: c.what === 'drums' && this.phase === 'play' ? this.over(c)[0].drum : '', joy: Math.min(1, (c.run ?? 0) / 10) })), bots = this.phase === 'pick' ? Object.keys(Kinds).filter(k => !this.crew.some(c => c.what === k)).map(k => ({ what: k, bot: true, color: '#8d9ab0', kit: Kits[1], aim: [0, 20], x: .5 })) : Object.values(this.bots ?? {});
+      stage.bar = 4 * (this.sheet?.beat ?? .6); stage.draw({ folk: [...folk, ...bots], t, dt: t - (this.drawn ?? t), beat, energy: e, fire: this.song.key === 'camp', lift: .5, views: this.phase === 'play' ? this.views(W, H) : null, now: this.phase === 'play' ? this.now : 0 }); this.drawn = t; if (this.phase === 'play') return this.closeups(g, W, H, t);
       const d = g.createLinearGradient(0, H * .42, 0, H); d.addColorStop(0, '#0c061800'); d.addColorStop(.25, '#0c0618a8'); d.addColorStop(1, '#0c0618f0'); g.fillStyle = d; g.fillRect(0, H * .42, W, H);
     } else { const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#120a26'); sky.addColorStop(1, '#3a1450'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
     for (let i = 0; i < 6; i++) { const x = W * (i + .5) / 6, a = Math.sin(t * .8 + i * 1.7) * .35; g.save(); g.translate(x, -20); g.rotate(a); const l = g.createLinearGradient(0, 0, 0, 480); l.addColorStop(0, this.app.Colors[i] + Math.round((.25 + e * .4) * (0.5 + beat * .5) * 255).toString(16).padStart(2, '0')); l.addColorStop(1, '#0000'); g.fillStyle = l; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.lineTo(100, 480); g.lineTo(-100, 480); g.fill(); g.restore(); }
@@ -91,6 +93,24 @@ export class Band {
     g.box(W / 2 - 170, 24, 340, 16, 8, '#ffffff22'); g.box(W / 2 - 170, 24, Math.max(8, 340 * e), 16, 8, e > .7 ? '#ffd23f' : '#c58bff'); g.word(this.song.name, W / 2, 64, { size: 26, color: '#e6dcff' });
     if (this.phase === 'play' && this.now < 0) { const k = Math.ceil(-this.now / this.sheet.beat); g.word(k > 4 ? 'Get ready' : String(5 - k), W / 2, H * .3, { size: 130, glow: '#c58bff' }); }
     if (this.phase === 'end') {  g.word('★'.repeat(this.stars) + '☆'.repeat(5 - this.stars), W / 2, 480, { size: 90, color: '#ffd23f' }); this.crew.forEach((c, i) => { const x = W * (i + .5) / n, m = W / n - 20; g.word(c.p.name, x, 560, { size: 38, color: c.p.color, max: m }); g.word(c.title ?? '', x, 610, { size: 32, max: m }); if (!this.song.jam) g.word(Math.round((c.right ?? 0) * 100) + ' %', x, 670, { size: 56, max: m }); g.word(this.song.jam ? `${c.score} points` : `${c.score} points, best run ${c.best}`, x, 720, { size: 22, weight: 600, color: '#d8ccf0', max: m }); }); }
+  }
+  /** Everybody gets an own part of the screen; drummers a wider one. */
+  views(W, H) {
+    const n = this.crew.length, tall = H > W, rows = tall ? (n < 4 ? n : Math.ceil(n / 2)) : n < 4 ? 1 : 2, each = Math.ceil(n / rows), out = [];
+    for (let r = 0; r < rows; r++) { const row = this.crew.slice(r * each, r * each + each), wide = row.map(c => c.what === 'drums' ? 1.3 : 1), sum = wide.reduce((a, b) => a + b, 0); let x = 0; row.forEach((c, k) => { out.push({ c, i: r * each + k, box: [x, r / rows, wide[k] / sum, 1 / rows] }); x += wide[k] / sum; }); } return this.eyes = out;
+  }
+  /** The words over the 3D pictures: names, chords, praise, sparks. */
+  closeups(g, W, H, t) {
+    for (const v of this.eyes) { const { c } = v, [x, y, w, h] = [v.box[0] * W, v.box[1] * H, v.box[2] * W, v.box[3] * H], on = p => { const q = stage.onto(v, p); return [q[0] * W, q[1] * H]; }, col = c.p.color, z = Math.min(1, w / 560), mid = x + w / 2; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+      for (const q of v.tags) { const [a, b] = on(q.p); g.word(q.text, a, b, { size: q.size * Math.max(.7, z), shade: '#000c' }); }
+      if (c.what === 'drums') for (const d of c.kit) { const [a, b] = on(v.at(...drumSpot(d, d.drum === 'hat' ? -.1 : d.metal ? -.19 : -.05))); g.word(d.say, a, b, { size: 19 * Math.max(.75, z), color: d.color, shade: '#000d' }); }
+      for (const p of this.sparks) if (p.c === c) { const [a, b] = on(v.place(p.n)); g.globalAlpha = p.a; g.dot(a + p.x, b + p.y, 6, c.kit && p.n.drum ? c.kit.find(d => d.drum === p.n.drum)?.color ?? '#fff' : col); } g.globalAlpha = 1;
+      const foot = g.createLinearGradient(0, y + h - 70, 0, y + h); foot.addColorStop(0, '#0c061800'); foot.addColorStop(1, '#0c0618e0'); g.fillStyle = foot; g.fillRect(x, y + h - 70, w, 70); g.word(c.p.name, x + 22, y + h - 30, { size: 30, align: 'left', color: col, max: w * .45 }); if (c.run > 4) g.word(c.run + ' in a row', x + w - 22, y + h - 30, { size: 26, align: 'right', max: w * .45 });
+      const now = this.now, at = Math.max(y + h * .16, y ? 0 : 124); if (c.what === 'drums' && now < 0) { const point = now < this.aimed - this.lead; g.word(point ? 'Point at the screen' : 'Now find your drums', mid, at + 70, { size: 40, max: w - 30, color: point ? '#ffe14d' : '#fff', shade: '#000b' }); }
+      if (c.word && c.word[0] && t - c.word[1] < .5) g.word(c.word[0], mid, at - (t - c.word[1]) * 60, { size: (c.word[2] > 1 ? 46 : 36) * Math.max(.7, z), max: w - 30, color: c.word[2] > 1 ? '#fff27a' : c.word[2] ? '#c9f7d0' : '#ff9d92', shade: '#000b' });
+      g.restore(); g.strokeStyle = '#0c0618'; g.lineWidth = 6; g.strokeRect(x, y, w, h); }
+    const e = this.energy; g.box(W / 2 - 170, 24, 340, 16, 8, '#0c0618c0'); g.box(W / 2 - 170, 24, Math.max(8, 340 * e), 16, 8, e > .7 ? '#ffd23f' : '#c58bff'); g.word(this.song.name, W / 2, 62, { size: 24, color: '#e6dcff', shade: '#000b' });
+    if (this.now < 0) { const k = Math.ceil(-this.now / this.sheet.beat); g.word(k > 4 ? 'Get ready' : String(5 - k), W / 2, H * .2, { size: 110, glow: '#c58bff' }); }
   }
   choose(g, W, H) { g.word('Choose on your phones', W / 2, 470, { size: 42 }); const n = Songs.length, w = Math.min(330, (W - 80) / n - 16); Songs.forEach((s, i) => { const x = W / 2 + (i - (n - 1) / 2) * (w + 16) - w / 2, on = this.song === s; this.app.spot(x, 510, w, 116, () => { this.song = s; this.pages(); }, over => { g.box(x, 510, w, 116, 18, on ? '#c58bff55' : over ? '#ffffff2a' : '#ffffff14', on ? '#c58bff' : '#ffffff30', 3); g.word(s.name, x + w / 2, 554, { size: 30, max: w - 24 }); g.word(s.by, x + w / 2, 594, { size: 18, weight: 600, color: '#d8ccf0', max: w - 24 }); }); });
     this.crew.forEach((c, i) => { const m = this.crew.length, x = W * (i + .5) / m; g.word(c.p.name, x, 680, { size: 34, color: c.p.color, max: W / m - 20 }); g.word(`${Kinds[c.what].name}, ${Levels[c.level]}`, x, 722, { size: 26, max: W / m - 20 }); g.word(c.set ? '✔ ready' : 'choosing…', x, 760, { size: 24, color: c.set ? '#9df5b0' : '#d8ccf0', weight: 600 }); });
