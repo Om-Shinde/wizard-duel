@@ -1,7 +1,7 @@
 // The air band. Nobody can play a wrong note: the song knows the notes, the players bring the timing. Whoever stops playing leaves a hole in the music.
 import { Songs, Levels, Kits, Kick, write, part } from './songs.js';
 import { Stage3D } from './stage3d.js';
-import { spot } from './close.js';
+import { spot, keyAt, Size } from './close.js';
 const drumSpot = (d, y) => { const p = spot(d); return [p[0], p[1] + y, p[2] - (d.metal ? .2 : .28)]; }; // the name stands on the near side of the drum
 const Kinds = { guitar: { art: '🎸', name: 'Guitar', mode: 'strum', how: 'Strum the air beside you' }, drums: { art: '🥁', name: 'Drums', mode: 'drum', how: 'Hold it like a stick. Point at a drum, then hit it' }, keys: { art: '🎹', name: 'Keys', mode: 'lean', how: 'Lean left and right to catch the notes' } };
 let stage; // the 3D picture is made once and kept
@@ -98,6 +98,13 @@ export class Band {
   views(W, H) {
     const n = this.crew.length, tall = H > W, rows = tall ? (n < 4 ? n : Math.ceil(n / 2)) : n < 4 ? 1 : 2, each = Math.ceil(n / rows), out = [];
     for (let r = 0; r < rows; r++) { const row = this.crew.slice(r * each, r * each + each), wide = row.map(c => c.what === 'drums' ? 1.3 : 1), sum = wide.reduce((a, b) => a + b, 0); let x = 0; row.forEach((c, k) => { out.push({ c, i: r * each + k, box: [x, r / rows, wide[k] / sum, 1 / rows] }); x += wide[k] / sum; }); } return this.eyes = out;
+  }
+  /** What a mouse at x, y (0 to 1) points at: for drums how a phone would be turned, for keys how far to the right. */
+  point(p, x, y) {
+    const c = this.crew.find(c => c.p === p), v = this.eyes?.find(v => v.c === c); if (!v?.m || !stage || stage.lost || this.phase !== 'play') return null; const on = (...q) => stage.onto(v, v.at(...q));
+    if (c.what === 'keys') { const a = on(keyAt(0), .935, .55)[0], b = on(keyAt(1), .935, .55)[0]; return [(x - a) / (b - a)]; } if (c.what !== 'drums') return null;
+    let sum = 0, yaw = 0, pitch = 0; for (const d of c.kit) { const [a, b, z] = spot(d), r = Size[d.drum], m = on(a, b, z), rx = Math.abs(on(a + r, b, z)[0] - m[0]), ry = Math.abs(on(a, b, z + r)[1] - m[1]), w = 1 / (1e-4 + Math.hypot((x - m[0]) / rx, (y - m[1]) / ry) ** 4); sum += w; yaw += w * d.yaw; pitch += w * (d.high ? 24 : -4); }
+    return [yaw / sum + c.turn[0], pitch / sum];
   }
   /** The words over the 3D pictures: names, chords, praise, sparks. */
   closeups(g, W, H, t) {

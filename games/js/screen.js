@@ -5,6 +5,7 @@ import { Synth } from './synth.js';
 import { West } from './west.js';
 import { Band } from './band.js';
 import { Dragon, Bomb, Nitro, Party } from './party.js';
+import { Mouse } from './mouse.js';
 
 const canvas = document.getElementById('view'), g = canvas.getContext('2d'), now = () => performance.now() / 1000, at = new URL('.', location.href.split(/[?#]/)[0]).href;
 const Colors = ['#ff6b5e', '#4db8ff', '#ffd23f', '#5fe08a', '#c58bff', '#ff9d3c', '#5ff0e0', '#ff8ad1'], Most = 8;
@@ -24,7 +25,7 @@ const app = window.app = {
   show(p, page) { p.page = { t: 'show', color: p.color, name: p.name, ...page }; p.link?.send(p.page); },
   fx(p, what) { p.link?.send({ t: 'fx', ...what }); },
   toast(text, s = 2.5) { this.note = { text, till: now() + s }; },
-  start(key) { const game = Games.find(x => x.key === key); if (!game || !this.here.length) return this.toast('First join with a phone'); this.game?.stop?.(); this.key = key; this.game = new game.make(this); this.game.start(); },
+  start(key) { const game = Games.find(x => x.key === key); if (!game || !this.here.length) return this.toast('First join with a phone, or press “Play with the mouse”'); this.game?.stop?.(); this.key = key; this.game = new game.make(this); this.game.start(); },
   menu() { this.game?.stop?.(); this.game = null; this.players = this.players.filter(p => !p.away); for (const p of this.players) lobby(p); },
   /** The way on after a game, on every phone. */
   over(p, page) { this.show(p, { ...page, buttons: [{ do: 'again', say: 'Play again', main: true }, { do: 'menu', say: 'Other games' }] }); },
@@ -32,7 +33,12 @@ const app = window.app = {
 const lobby = p => app.show(p, { art: '', big: 'You are in!', hint: app.here.length < 2 ? 'Friends can join with the same code. Pick a game:' : 'Anyone can pick the game:', across: 2, buttons: Games.map(x => ({ do: 'play ' + x.key, say: x.art + ' ' + x.name })) });
 
 const secret = sessionStorage.phoneGames ||= random(12), link = window.link = new URL('p/', at) + location.search + '#' + secret, code = qr(link);
-const host = window.host = new Host(secret, (id, line) => {
+/** Something a player's phone has told. */
+const heard = (p, m, age) => {
+  if (m.t === 'b') { const [what, which] = String(m.do).split(' '); if (what === 'play' && !app.game) return app.start(which); if (what === 'menu') return app.menu(); if (what === 'again' && app.game?.done) return app.start(app.key); }
+  app.game?.hear?.(p, m, Math.min(.4, age ?? p.lag));
+};
+const host = window.host = new Host(secret, (id, line) => arrive(id, line)), arrive = (id, line) => {
   let p = app.players.find(p => p.id === id); const fresh = !p;
   if (!p) { if (app.players.length >= Most) { const gone = app.players.find(p => p.away); if (!gone || app.game) { line.send({ t: 'show', big: 'Full', hint: 'Eight players are the most' }); return null; } app.players.splice(app.players.indexOf(gone), 1); } const color = Colors.find(c => !app.players.some(p => p.color === c)); p = { id, color, name: 'Player ' + (Colors.indexOf(color) + 1), lag: .05 }; app.players.push(p); }
   p.link = line; p.away = false;
@@ -42,12 +48,11 @@ const host = window.host = new Host(secret, (id, line) => {
     hear(m, t, age) {
       if (p.link !== line) return;
       if (m.t === 'hi') { if (m.name) { p.name = String(m.name).slice(0, 12); if (p.page) app.show(p, { ...p.page, name: p.name }); } return; }
-      if (m.t === 'b') { const [what, which] = String(m.do).split(' '); if (what === 'play' && !app.game) return app.start(which); if (what === 'menu') return app.menu(); if (what === 'again' && app.game?.done) return app.start(app.key); }
-      app.game?.hear?.(p, m, Math.min(.4, age ?? p.lag));
+      heard(p, m, age);
     },
     left() { if (p.link === line) gone(p); },
   };
-});
+};
 const gone = p => { if (p.away) return; p.away = true; if (app.game) app.game.left?.(p); else { app.players = app.players.filter(q => q !== p); } };
 setInterval(() => { for (const p of [...app.players]) if (!p.away && p.link?.silence > 5) gone(p); else if (p.away && p.link?.silence < 2) { p.away = false; } if (document.hidden) app.game?.tick?.(.5); }, 500);
 
@@ -68,6 +73,12 @@ const fill = () => { const d = document, e = d.documentElement; if (d.fullscreen
 addEventListener('keydown', e => { app.synth.wake(); if (e.key === 'Escape' && app.game && !document.fullscreenElement) app.menu(); if (e.key === 'f') fill(); if (e.key === 'm') { app.muted = !app.muted; app.synth.mute(app.muted); } });
 let lock; addEventListener('click', async () => { if (!lock) try { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } catch { } });
 
+/** The player with the mouse comes and goes. */
+const mice = window.mice = new Mouse(app, canvas, heard), swap = () => {
+  if (mice.p && app.players.includes(mice.p)) { app.players = app.players.filter(p => p !== mice.p); mice.p = null; return; }
+  if (!arrive('mouse', mice.link)) return app.toast('Eight players are the most'); mice.p = app.players.find(p => p.id === 'mouse'); Object.assign(mice.p, { name: 'Mouse', lag: 0 });
+};
+
 function drawLobby(t) {
   const { W, H } = app, sky = g.createLinearGradient(0, 0, W, H); sky.addColorStop(0, '#2a1f4d'); sky.addColorStop(.5, '#1a1630'); sky.addColorStop(1, '#3a1d33'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 26; i++) { const x = (i * 397 + t * (8 + i % 5 * 4)) % (W + 200) - 100, y = H * ((i * .618) % 1) + Math.sin(t * .5 + i) * 22; g.dot(x, y, 18 + i % 6 * 12, Colors[i % 8] + '12'); }
@@ -76,6 +87,7 @@ function drawLobby(t) {
   const s = 330, x0 = 60, y0 = 190, n = code.length, c = s / (n + 6); g.box(x0, y0, s, s, 18, '#fff'); g.fillStyle = '#17131f'; code.forEach((row, y) => row.forEach((on, x) => { if (on) g.fillRect(x0 + (x + 3) * c, y0 + (y + 3) * c, c + .4, c + .4); }));
   g.word(host.online ? 'Scan with your phone’s camera' : 'Connecting…', x0 + s / 2, y0 + s + 34, { size: 24, max: s });
   g.word('Up to 8 can join', x0 + s / 2, y0 + s + 66, { size: 20, weight: 600, color: '#cbc3e6' });
+  const inn = app.players.includes(mice.p); app.spot(x0, y0 + s + 96, s, 58, swap, over => { g.box(x0, y0 + s + 96, s, 58, 16, over ? '#ffffff38' : '#ffffff1a', inn ? mice.p.color : '#ffffff40'); g.word(inn ? '🖱 Mouse is in. Remove' : '🖱 Play with the mouse', x0 + s / 2, y0 + s + 126, { size: 24, max: s - 24 }); });
   // the games
   const X = 450, w = (W - X - 60 - 2 * 22) / 3, h = 250; Games.forEach((q, i) => { const x = X + i % 3 * (w + 22), y = 190 + (i / 3 | 0) * (h + 22); card(q, x, y, w, h, () => app.start(q.key)); });
   app.spot(X, 190 + 2 * (h + 22), W - X - 60, 74, () => { location.href = '../'; }, over => { g.box(X, 190 + 2 * (h + 22), W - X - 60, 74, 16, over ? '#8fc7ff3a' : '#8fc7ff1c', '#8fc7ff66'); g.word('⚡ Wizard Duel, the big one with its own code', X + (W - X - 60) / 2, 190 + 2 * (h + 22) + 38, { size: 27, max: W - X - 100 }); });
@@ -88,8 +100,9 @@ let last = now(); window.frames = { n: 0 };
 const frame = () => {
   requestAnimationFrame(frame); const t = now(), dt = Math.min(.1, t - last); last = t; app.t = t; frames.n++; spots.length = 0; canvas.style.cursor = '';
   g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1;
-  try { if (app.game) { app.game.tick?.(dt); app.game?.draw(g, app.W, app.H, t); } if (!app.game) drawLobby(t); } catch (e) { console.error(e); const o = document.getElementById('oops'); o.hidden = false; o.textContent = 'Something went wrong: ' + e.message; setTimeout(() => { o.hidden = true; }, 5000); app.menu(); }
+  try { mice.tick(dt); if (app.game) { app.game.tick?.(dt); app.game?.draw(g, app.W, app.H, t); } if (!app.game) drawLobby(t); } catch (e) { console.error(e); const o = document.getElementById('oops'); o.hidden = false; o.textContent = 'Something went wrong: ' + e.message; setTimeout(() => { o.hidden = true; }, 5000); app.menu(); }
   g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1;
+  mice.draw(g, app.W, app.H); if (!app.game) mice.box.hidden = true;
   if (app.game) app.button(app.W - 130, 16, 114, 40, 'Menu', () => app.menu());
   if (!app.synth.awake) { g.box(app.W / 2 - 190, 14, 380, 46, 23, '#ffd23f'); g.word('Click here once to turn on the sound', app.W / 2, 38, { size: 20, color: '#221a00' }); }
   if (app.note && app.note.till > t) { g.box(app.W / 2 - 300, app.H - 150, 600, 58, 29, '#000b'); g.word(app.note.text, app.W / 2, app.H - 120, { size: 25, max: 560 }); }

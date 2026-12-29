@@ -9,8 +9,8 @@
 <link rel="manifest" href="wand.webmanifest"><link rel="apple-touch-icon" href="../art/wand-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l4 11 11 4-11 4-4 11-4-11L1 16l11-4z' fill='%23ffbf47'/%3E%3C/svg%3E">
 <style>
-  @font-face { font-family: Book; font-weight: 400; font-display: swap; src: url(art/EBGaramond-400.woff2?my77e1u5) format('woff2'); }
-  @font-face { font-family: Book; font-weight: 700; font-display: swap; src: url(art/EBGaramond-700.woff2?my77e1u5) format('woff2'); }
+  @font-face { font-family: Book; font-weight: 400; font-display: swap; src: url(art/EBGaramond-400.woff2?my8c9cwl) format('woff2'); }
+  @font-face { font-family: Book; font-weight: 700; font-display: swap; src: url(art/EBGaramond-700.woff2?my8c9cwl) format('woff2'); }
   :root { --me: #8fc7ff; --gold: #f7d089; --soft: #cfcbe2; }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #070a1c; color: #fff6e2; font: 20px/1.3 Book, Georgia, serif; text-shadow: 0 1px 3px #000c; }
@@ -68,7 +68,7 @@
   @media (max-height: 720px) { #start { gap: 11px; padding-top: 14px; } #start img { width: 68vw; } #start svg { display: none; } #start p { font-size: 20px; margin-top: auto; } }
 
   /* Only for phones that cannot draw the real thing */
-  .plain body { background: #070a1c url(art/arena.webp?my77e1u5) center/cover; } .plain #pad { opacity: 0; } .plain .plate { background: #0b1030d9; border: 1px solid #c98f45; border-radius: 8px; } .plain .main { background: #e3b060; }
+  .plain body { background: #070a1c url(art/arena.webp?my8c9cwl) center/cover; } .plain #pad { opacity: 0; } .plain .plate { background: #0b1030d9; border: 1px solid #c98f45; border-radius: 8px; } .plain .main { background: #e3b060; }
   .plain .bar { border: 1px solid #c98f45; border-radius: 12px; background: linear-gradient(90deg, var(--c) calc(var(--v, 1) * 100%), #03050f 0); } .plain #figure svg { height: 100%; color: #ffd27a; }
 </style>
 </head>
@@ -90,7 +90,7 @@
   <div id="book" hidden></div>
 </div>
 <form id="start">
-  <img src="art/logo.webp?my77e1u5" alt="Wizard Duel">
+  <img src="art/logo.webp?my8c9cwl" alt="Wizard Duel">
   <svg viewBox="0 0 240 130"><path d="M150 14h76v48h-76zM175 76h26M188 62v14" stroke="#e9e4ff"/><g transform="rotate(-24 70 92)"><rect x="18" y="78" width="88" height="29" rx="7"/><circle cx="48" cy="92.5" r="6.5"/><circle cx="48" cy="92.5" r="12" opacity=".45"/></g><path d="M118 66l22-15" stroke="#fff" stroke-dasharray="1 8" stroke-width="4"><animate attributeName="stroke-dashoffset" values="18;0" dur="1s" repeatCount="indefinite"/></path></svg>
   <p>Point the top of the phone at the screen, like a TV remote, and hold it tight.</p>
   <input class="plate" type="text" id="name" maxlength="12" placeholder="Your wizard name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
@@ -335,7 +335,7 @@ function prepare() {
   const picture = (name, wrap = gl.CLAMP_TO_EDGE) => {
     const p = { id: gl.createTexture(), ready: false }, img = new Image();
     img.onload = () => { bind(p); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); smooth(wrap); p.ready = true; };
-    img.src = `art/${name}.webp?my77e1u5`;
+    img.src = `art/${name}.webp?my8c9cwl`;
     return p;
   };
   corner = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
