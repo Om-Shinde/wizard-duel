@@ -9,8 +9,8 @@
 <link rel="manifest" href="wand.webmanifest"><link rel="apple-touch-icon" href="../art/wand-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l4 11 11 4-11 4-4 11-4-11L1 16l11-4z' fill='%23ffbf47'/%3E%3C/svg%3E">
 <style>
-  @font-face { font-family: Book; font-weight: 400; font-display: swap; src: url(art/EBGaramond-400.woff2?my8c9cwl) format('woff2'); }
-  @font-face { font-family: Book; font-weight: 700; font-display: swap; src: url(art/EBGaramond-700.woff2?my8c9cwl) format('woff2'); }
+  @font-face { font-family: Book; font-weight: 400; font-display: swap; src: url(art/EBGaramond-400.woff2?my8gpq9g) format('woff2'); }
+  @font-face { font-family: Book; font-weight: 700; font-display: swap; src: url(art/EBGaramond-700.woff2?my8gpq9g) format('woff2'); }
   :root { --me: #8fc7ff; --gold: #f7d089; --soft: #cfcbe2; }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #070a1c; color: #fff6e2; font: 20px/1.3 Book, Georgia, serif; text-shadow: 0 1px 3px #000c; }
@@ -50,7 +50,8 @@
   #book div { height: 164px; padding: 14px 2px 0; font-size: 15.5px; line-height: 1.05; transition: opacity .2s; }
   #book svg { width: 42px; height: 42px; stroke-width: 5.5; color: #fff; filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 10px var(--c)); }
   #book b { display: block; margin: 7px 0 6px; font-weight: 700; font-size: 16px; } #book .block { width: 17px; height: 17px; stroke-width: 7; color: var(--gold); filter: none; vertical-align: -2px; }
-  #book span { display: block; margin-top: 3px; color: #e9e4f6; } #book div:not(.can) { opacity: .45; }
+  #book span { display: block; margin-top: 3px; color: #e9e4f6; } #book div:not(.can) { opacity: .45; } #book .tired svg:first-child { color: #8d8a99; filter: none; } #book .tired b { color: #a9a5b8; } #book div { position: relative; } #book .tired::before { content: 'tired'; position: absolute; left: 0; right: 0; top: 2px; font-size: 14px; color: #ff9a80; text-align: center; }
+  #book .next { animation: next .5s ease-in-out infinite alternate; } @keyframes next { from { box-shadow: inset 0 0 0 2px #ffd98f66; } to { box-shadow: inset 0 0 0 3px #ffd98f, 0 0 22px #ffb84d; } }
 
   #lesson { padding: 18px 16px 16px; } #figure { height: min(50vw, 26vh); margin: 4px 0 8px; } #todo { font-size: 23px; line-height: 1.15; color: #fff; text-wrap: balance; }
   #dots { display: flex; justify-content: center; gap: 13px; margin: 16px 0 8px; } #dots i { width: 10px; height: 10px; transform: rotate(45deg); border: 1.5px solid #b98a4d; transition: .3s; } #dots i.done { background: #f0b04a; border-color: #ffd98f; box-shadow: 0 0 8px #ff9d2e; } #dots i.now { background: #fff; border-color: #fff; box-shadow: 0 0 14px #fff; }
@@ -68,7 +69,7 @@
   @media (max-height: 720px) { #start { gap: 11px; padding-top: 14px; } #start img { width: 68vw; } #start svg { display: none; } #start p { font-size: 20px; margin-top: auto; } }
 
   /* Only for phones that cannot draw the real thing */
-  .plain body { background: #070a1c url(art/arena.webp?my8c9cwl) center/cover; } .plain #pad { opacity: 0; } .plain .plate { background: #0b1030d9; border: 1px solid #c98f45; border-radius: 8px; } .plain .main { background: #e3b060; }
+  .plain body { background: #070a1c url(art/arena.webp?my8gpq9g) center/cover; } .plain #pad { opacity: 0; } .plain .plate { background: #0b1030d9; border: 1px solid #c98f45; border-radius: 8px; } .plain .main { background: #e3b060; }
   .plain .bar { border: 1px solid #c98f45; border-radius: 12px; background: linear-gradient(90deg, var(--c) calc(var(--v, 1) * 100%), #03050f 0); } .plain #figure svg { height: 100%; color: #ffd27a; }
 </style>
 </head>
@@ -90,7 +91,7 @@
   <div id="book" hidden></div>
 </div>
 <form id="start">
-  <img src="art/logo.webp?my8c9cwl" alt="Wizard Duel">
+  <img src="art/logo.webp?my8gpq9g" alt="Wizard Duel">
   <svg viewBox="0 0 240 130"><path d="M150 14h76v48h-76zM175 76h26M188 62v14" stroke="#e9e4ff"/><g transform="rotate(-24 70 92)"><rect x="18" y="78" width="88" height="29" rx="7"/><circle cx="48" cy="92.5" r="6.5"/><circle cx="48" cy="92.5" r="12" opacity=".45"/></g><path d="M118 66l22-15" stroke="#fff" stroke-dasharray="1 8" stroke-width="4"><animate attributeName="stroke-dashoffset" values="18;0" dur="1s" repeatCount="indefinite"/></path></svg>
   <p>Point the top of the phone at the screen, like a TV remote, and hold it tight.</p>
   <input class="plate" type="text" id="name" maxlength="12" placeholder="Your wizard name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
@@ -159,7 +160,7 @@ function connect() {
       $('book').innerHTML = spells.map((s, i) => `<div class="plate" data-photo="${i}" style="--c:${paint[s.Shape]}"><svg viewBox="0 0 64 64"><path d="${pictures[s.Shape]}"/></svg><b>${s.Name}</b><svg class="block" viewBox="0 0 64 64"><path d="${pictures[s.Shape + 'Block']}"/></svg><span>${byFinger(s.block)}</span></div>`).join('');
       say('', sensing ? '' : still);
     }
-    if (m.t === 'hud') { look.hp = m.hp; look.mana = m.mana; $('hp').style.setProperty('--v', m.hp); $('mana').style.setProperty('--v', m.mana); [...$('book').children].forEach((d, i) => { d.classList.toggle('can', m.mana >= spells[i].mana - .001); d.fill = Math.min(1, m.mana / spells[i].mana); }); }
+    if (m.t === 'hud') { look.hp = m.hp; look.mana = m.mana; $('hp').style.setProperty('--v', m.hp); $('mana').style.setProperty('--v', m.mana); [...$('book').children].forEach((d, i) => { const cost = m.cost?.[i] ?? spells[i].mana; d.classList.toggle('can', m.mana >= cost - .001); d.fill = Math.min(1, m.mana / cost); d.classList.toggle('tired', m.tired?.[i] >= .5); d.classList.toggle('next', m.next === spells[i].Shape); }); }
     if (m.t === 'page') show(m);
     if (m.t === 'coming') coming.push({ ...m, at: clock() + m.time });
     if (m.t === 'say' && !(m.fx === 'Ready' && clock() < look.party)) { say(m.text, byFinger(m.hint), m.color); react(m); }
@@ -335,7 +336,7 @@ function prepare() {
   const picture = (name, wrap = gl.CLAMP_TO_EDGE) => {
     const p = { id: gl.createTexture(), ready: false }, img = new Image();
     img.onload = () => { bind(p); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); smooth(wrap); p.ready = true; };
-    img.src = `art/${name}.webp?my8c9cwl`;
+    img.src = `art/${name}.webp?my8gpq9g`;
     return p;
   };
   corner = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -403,6 +404,7 @@ function react(m) {
   if (['Block', 'Perfect', 'Hit', 'Late'].includes(m.fx)) coming = coming.filter(s => s !== it);
   switch (m.fx) {
     case 'Launch': look.gather = 0; look.ink = c; look.lift = 1; me.kick = 1; light(c, .8); leaving.push({ shape: m.shape, at: clock() }); burst(x, y, 46, c, 420, { up: 160 }); burst(x, y, 1, c.map(v => v * .5), 0, { kind: 'glow', size: 260, life: .4, fall: 0 }); break;
+    case 'Combo': light(gold, 1.1); me.kick = 1; burst(x, y, 80, gold, 560, { up: 160, life: 1.1 }); break;
     case 'Charging': look.gather = clock() + 1.2; look.ink = c; break;
     case 'Block': shield = { at: clock(), c: [.45, .75, 1] }; light([.4, .7, 1], .7); burst(from[0], from[1], 40, c, 360); shake(.4); break;
     case 'Perfect': shield = { at: clock(), c: gold }; light(gold, 1.3); burst(from[0], from[1], 90, gold, 620, { life: 1.2 }); leaving.push({ shape: m.shape, at: clock() }); shake(.6); break;

@@ -3,8 +3,9 @@
 // Whatever it cannot be sure of (a perfect block, a late one, mana that is only just there) still waits for the big screen, whose word always counts.
 import { read } from './reader.js';
 import { rules, meant, soonest } from './rules.js';
-const clock = () => performance.now() / 1000, need = k => k.mana / rules.maxMana, Patience = 2.5;
+const clock = () => performance.now() / 1000, Patience = 2.5;
 let path = null, x, y, roll, low, high; // the drawing, added up from the same numbers that the big screen gets
+let costs = null; const need = k => costs?.[rules.spells.indexOf(k)] ?? k.mana / rules.maxMana; // what each spell costs just now, as the big screen last said
 let fighting = false, news = -9, locked = 0, casts = [], shields = new Map();
 const owed = () => { casts = casts.filter(c => clock() - c.at < Patience); return casts.reduce((a, c) => a + c.mana, 0); }; // mana that the big screen does not know yet to be spent
 
@@ -14,7 +15,7 @@ export function quick(page) {
   const done = () => {
     const drawn = path, turned = high - low; path = null; const learning = page.page.page === 'learn', now = clock();
     if (!(learning || (page.page.page === 'duel' && fighting && now - news < 1)) || now < locked) return; // the big screen sends news all the time, except when the duel is paused
-    const r = read(drawn, turned), foes = page.coming.filter(s => !shields.has(s.id)).sort((a, b) => a.at - b.at), kindly = s => s.window / rules.perfectWindow || 1;
+    const r = read(drawn, turned), foes = page.coming.filter(s => !shields.has(s.id)).sort((a, b) => a.at - b.at), kindly = s => (s.window / rules.perfectWindow || 1) * (s.easy ?? 1);
     const curse = foes.find(s => s.shape === 'vee'); if (curse) { if (learning) { if (r.gesture === 'circle' || r.turned) r.meant = 'twist'; } else r.meant = meant(r, 'vee', curse.at - now, kindly(curse)); }
     const gesture = r.meant ?? r.gesture, kind = rules.spells.find(k => k.shape === gesture);
     if (!gesture) { if (r.closest) locked = now + rules.fizzleLock + .1; return; }
@@ -37,7 +38,7 @@ export function quick(page) {
     },
     /** What the big screen says. Gives back what is still new to the player, or null. */
     heard(m) {
-      if (m.t === 'hud') { news = clock(); return { ...m, mana: Math.max(0, m.mana - owed()) }; }
+      if (m.t === 'hud') { news = clock(); costs = Array.isArray(m.cost) ? m.cost : null; return { ...m, mana: Math.max(0, m.mana - owed()) }; }
       if (m.t === 'you') { casts = []; shields.clear(); }
       if (m.t === 'coming') { fighting = true; sound('coming'); if (Number.isFinite(m.when)) return { ...m, time: Math.max(.05, m.when - clock()) }; } // when: the moment it arrives, by this phone's clock
       if (m.t !== 'say') return m;

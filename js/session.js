@@ -14,7 +14,7 @@ export class Session {
     this.say = say; this.inviting = inviting; this.game = new DuelGame(e => this.#tell(e)); this.seats = [0, 1].map(() => ({ id: null, link: null }));
     this.lessons = [null, null]; this.bots = [null, null]; this.names = ['', '']; this.pages = ['', '']; this.last = [{ error: 0 }, { error: 0 }];
     this.demo = this.guest = false; this.level = 1; this.held = false; this.now = this.lastHud = this.complete = 0; this.lastFrame = clock();
-    say({ t: 'rules', spells: rules.spells.map(s => ({ Shape: s.shape, mana: s.mana / rules.maxMana })), roundsToWin: rules.roundsToWin });
+    say({ t: 'rules', spells: rules.spells.map(s => ({ Shape: s.shape, mana: s.mana / rules.maxMana })), combos: rules.combos.map(({ name, from, to }) => ({ name, from, to })), roundsToWin: rules.roundsToWin });
   }
 
   // ---------- phones ----------
@@ -91,11 +91,13 @@ export class Session {
     return {
       t: 'state', mine: this.guest ? 0 : undefined, phase: game.phase, round: game.round, left: Math.max(0, game.ends - game.now), notice: this.notice, lobby: this.lobby, computer: this.againstComputer, level: skills[this.level].name, demo: this.demo, paused: this.paused, rally: game.rally,
       f: game.fighters.map((f, i) => { const l = this.lessons[i]; return {
-        name: this.name(i), hp: f.health / rules.health, mana: f.mana / rules.maxMana, wins: f.wins, here: this.here(i), ready: f.ready, beginner: f.beginner, line: this.#lineOf(i), charging: f.charging?.shape ?? '', casts: f.casts, blocks: f.blocks, perfects: f.perfects,
+        name: this.name(i), hp: f.health / rules.health, mana: f.mana / rules.maxMana, wins: f.wins, here: this.here(i), ready: f.ready, beginner: f.beginner, line: this.#lineOf(i), charging: f.charging?.shape ?? '', tired: rules.spells.map(k => Math.round(game.tired(i, k.shape) * 100) / 100), cost: rules.spells.map(k => game.cost(i, k) / rules.maxMana), next: this.#next(i), combos: f.combos, casts: f.casts, blocks: f.blocks, perfects: f.perfects,
         lesson: l && { step: l.step, steps: l.steps, shape: l.kind.shape, block: l.block, title: l.title, todo: l.todo } }; }),
-      s: [...game.spells, ...this.lessons.flatMap(l => l?.spells ?? [])].map(s => ({ id: s.id, shape: s.kind.shape, from: s.from, at: (this.now - s.launched) / (s.arrives - s.launched), T: s.arrives - s.launched, left: s.arrives - this.now, broken: s.broken, returns: s.returns, window: rules.perfectWindow * s.kindness, open: rules.blockWindow * s.kindness, learner: s.learner })),
+      s: [...game.spells, ...this.lessons.flatMap(l => l?.spells ?? [])].map(s => ({ id: s.id, shape: s.kind.shape, from: s.from, at: (this.now - s.launched) / (s.arrives - s.launched), T: s.arrives - s.launched, left: s.arrives - this.now, broken: s.broken, returns: s.returns, window: rules.perfectWindow * s.kindness, open: rules.blockWindow * s.kindness * s.easy, easy: s.easy, combo: s.combo?.name ?? '', power: s.damage / s.kind.damage, learner: s.learner })),
     };
   }
+  /** The spell that would make a combo now. */
+  #next(p) { return this.game.phase === 'Fight' ? this.game.combo(p)?.to ?? '' : ''; }
   /** How a phone is connected and how long its movements take, for the big screen. */
   #lineOf(p) { const { link } = this.seats[p]; if (!link) return ''; const ms = Math.round(this.game.fighters[p].lag * 100) * 10; return (link.direct === undefined ? '' : link.direct ? 'direct ' : 'relay ') + (ms < 10 ? 'under 10' : ms) + ' ms'; }
   #pageFor(p) {
@@ -166,7 +168,7 @@ export class Session {
     this.send(p, youAre(p));
     this.#hud(p);
   }
-  #hud(p) { const f = this.game.fighters[p]; this.send(p, { t: 'hud', hp: f.health / rules.health, mana: f.mana / rules.maxMana }); }
+  #hud(p) { const f = this.game.fighters[p]; this.send(p, { t: 'hud', hp: f.health / rules.health, mana: f.mana / rules.maxMana, cost: rules.spells.map(k => this.game.cost(p, k) / rules.maxMana), tired: rules.spells.map(k => Math.round(this.game.tired(p, k.shape) * 10) / 10), next: this.#next(p) }); }
 
   /** Turns what happened into words and buzzes on the phones, and passes it on. */
   #tell(e) {
@@ -183,11 +185,17 @@ export class Session {
       case 'Fight': for (const i of [0, 1]) say(i, 'Duel!', '#FFFFFF', [80]); break;
       case 'Launch':
         if (!spell.returns) say(p, spell.kind.name + '!', spell.kind.color, [30]);
-        if (spell.learner < 0 || spell.learner === foe) this.send(foe, { t: 'coming', id: spell.id, shape: spell.kind.shape, time: spell.arrives - this.now - game.fighters[foe].lag, when: this.seats[foe].link?.when?.(spell.arrives - this.now), window: rules.perfectWindow * spell.kindness, buzz: [15] }); // a small warning
+        if (!spell.returns && spell.learner < 0) { // what the wand cannot know by itself
+          const add = (text, hint, color, buzz = []) => this.send(p, { t: 'say', text, hint, color, buzz, id: 0, shape: spell.kind.shape, fx: spell.combo ? 'Combo' : '' });
+          if (spell.combo) add(spell.combo.name.toUpperCase() + '!', 'Combo: ' + spell.combo.tells, '#FFD700', [30, 40, 90]);
+          else if (spell.tired >= .8) add(spell.kind.name + ' is tired', 'It costs more and hits less. Try another spell', '#8D86A8');
+          else if (spell.power >= rules.cleanPower - .005) add('Clean ' + spell.kind.name + '!', 'A clean drawing hits harder', '#FFFFFF');
+        }
+        if (spell.learner < 0 || spell.learner === foe) this.send(foe, { t: 'coming', id: spell.id, shape: spell.kind.shape, time: spell.arrives - this.now - game.fighters[foe].lag, when: this.seats[foe].link?.when?.(spell.arrives - this.now), window: rules.perfectWindow * spell.kindness, easy: spell.easy, buzz: [15] }); // a small warning
         break;
       case 'Charging': say(p, charging.name + '…', charging.color, [15, 30, 15], 'Waiting for mana'); break;
-      case 'Block': say(p, 'Blocked', '#FFFFFF', [40]); break;
-      case 'Perfect': say(p, 'PERFECT!', '#FFD700', [30, 30, 30, 30, 120]); break;
+      case 'Block': say(p, 'Blocked', '#FFFFFF', [40], spell.learner < 0 ? `+${rules.blockMana} mana` : ''); break;
+      case 'Perfect': say(p, 'PERFECT!', '#FFD700', [30, 30, 30, 30, 120], spell.learner < 0 ? `+${rules.perfectMana} mana` : ''); break;
       case 'Early': say(p, 'Too early', '#FFA500', [25, 30, 25], e.note ?? 'Wait until it is closer'); break;
       case 'Late': say(p, 'Late!', '#FFA500', [150]); break;
       case 'Hit': if (e.damage === 0) say(p, 'Too late', '#FFA500', [150], e.note ?? ''); else say(p, `-${Math.round(e.damage)}`, '#FF6347', [280]); break;
@@ -199,7 +207,7 @@ export class Session {
       case 'RoundOver': case 'MatchOver': { const prize = e.what === 'RoundOver' ? 'round' : 'duel'; say(p, `You win the ${prize}!`, '#FFD700', [80, 60, 80, 60, 250]); say(foe, `You lose the ${prize}`, '#8D86A8', [400]); break; }
     }
     this.#hud(0); this.#hud(1);
-    this.say({ t: 'event', what: e.what, p, spell: spell?.id ?? 0, shape: spell?.kind.shape ?? e.near ?? '', returns: spell?.returns ?? 0, damage: e.damage, note: e.note ?? '', learner: spell?.learner ?? -1 });
+    this.say({ t: 'event', what: e.what, p, spell: spell?.id ?? 0, shape: spell?.kind.shape ?? e.near ?? '', returns: spell?.returns ?? 0, damage: e.damage, note: e.note ?? '', learner: spell?.learner ?? -1, combo: spell?.combo?.name ?? '', power: spell?.power ?? 1, tired: spell?.tired ?? 0, easy: spell?.easy ?? 1 });
     if (e.what === 'Learned') { this.lessons[p] = null; game.getReady(p, this.now); }
   }
 }

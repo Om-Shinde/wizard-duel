@@ -91,7 +91,9 @@ export class Hud {
     if (this.small) return this.within(this.playing ? 'Lost your phone? Scan again' : 'Second wizard? Scan here', x, y - 248 * k, 25, 375 * k, Ink, o);
     this.within(second ? 'Second wizard, scan here' : 'Scan with your phone’s camera', x, y - 246 * k, 33 * k, 390 * k, Ink, o); this.within('Your phone becomes the wand. Same Wi-Fi is best.', x, y + 226 * k, 21 * k, 392 * k, Ink, o); this.within('If it asks to use motion, choose Allow.', x, y + 250 * k, 20 * k, 392 * k, Ink, o);
   }
-  drawBook(y) { Help.forEach(([shape, spell, block], i) => { const x = this.mid - 664 + i * 334, c = spellColor(shape); this.plate(x, y, 326, 84, { tint: dim(c, .5), notch: 10, glass: .8 }); this.sigil(shape, false, x + 48, y + 42, 19, c, .8); this.text(spell, x + 88, y + 27, 27, White); this.sigil(shape, true, x + 100, y + 59, 8.5, Gold, .3, 1, .16); this.text('block: ' + block, x + 120, y + 58, 19, Soft); }); }
+  drawBook(y) { Help.forEach(([shape, spell, block], i) => { const x = this.mid - 664 + i * 334, c = spellColor(shape); this.plate(x, y, 326, 84, { tint: dim(c, .5), notch: 10, glass: .8 }); this.sigil(shape, false, x + 48, y + 42, 19, c, .8); this.text(spell, x + 88, y + 27, 27, White); this.sigil(shape, true, x + 100, y + 59, 8.5, Gold, .3, 1, .16); this.text('block: ' + block, x + 120, y + 58, 19, Soft); });
+    if (this.compact) return; const list = this.stage.rules.combos ?? [], parts = list.map(c => 74 + this.measure(c.name, 21)), lead = this.measure('Combos', 21) + 26; let x = this.mid - (parts.reduce((a, w) => a + w + 34, lead - 34)) / 2; y += 99; this.text('Combos', x, y, 21, Gold); x += lead;
+    list.forEach((c, i) => { this.sigil(c.from, false, x + 9, y, 7.5, spellColor(c.from), .6); this.text('›', x + 31, y - 2, 25, Soft, { align: .5 }); this.sigil(c.to, false, x + 52, y, 7.5, spellColor(c.to), .6); this.text(c.name, x + 72, y, 21, White); x += parts[i] + 34; }); }
   /** Who is standing there, and whether they are ready. */
   drawSeat(p, s) {
     const f = s.f[p], w = this.stage.wizards[p], at = this.spot([w.base[0], w.base[1], w.base[2] + 296]); if (!at) return; const c = w.color, computer = s.computer && f.here && f.name === 'Computer', under = computer ? s.level.toLowerCase() : !f.here ? s.mine === undefined ? 'waiting for a phone' : p === s.mine ? 'you: scan the code' : 'your friend' : f.ready ? 'READY' : this.free ? f.line ? 'here, ' + f.line : 'here' : 'cast any spell to be ready', name = f.name.toUpperCase();
@@ -109,7 +111,13 @@ export class Hud {
     this.text(f.name.toUpperCase(), edge, 40, 31, mix(c, White, .6), { align: p, spacing: 220 }); this.text(s.computer && !s.demo && f.name === 'Computer' ? s.level.toLowerCase() : [f.beginner && 'beginner help', f.line].filter(Boolean).join('  '), far, 43, 20, Dim, { align: 1 - p });
     this.paint('hudBar', x, 64, long, 34, { Color: dim(c, f.hp < .25 ? 1.1 + .5 * Math.sin(this.now * 9) : .95), Fill: f.hp, Ghost: this.ghost[p], Flip: p }); this.paint('hudBar', x, 105, long, 15, { Color: [.24, .26, 1], Fill: f.mana, Ghost: 0, Flip: p });
     const { roundsToWin: n, spells } = this.stage.rules; for (let i = 0; i < n; i++) this.gem(edge + into * (12 + i * 30), 146, 11, i < f.wins, i < f.wins ? Gold : White);
-    spells.forEach(({ Shape: shape, mana }, i) => { const can = f.mana >= mana - .001, waiting = f.charging === shape; this.sigil(shape, false, far - into * (16 + (spells.length - 1 - i) * 42), 148, 10.5, spellColor(shape), waiting ? 1.4 + Math.sin(this.now * 14) : can ? .9 : 0, can || waiting ? 1 : .26, .15); });
+    spells.forEach(({ Shape: shape, mana }, i) => {
+      const can = f.mana >= (f.cost?.[i] ?? mana) - .001, waiting = f.charging === shape, tired = f.tired?.[i] ?? 0, next = f.next === shape, x = far - into * (22 + (spells.length - 1 - i) * 56), c = mix(spellColor(shape), [.5, .5, .58], Math.min(1, tired * .45));
+      if (next) { const k = .5 + .5 * Math.sin(this.now * 11); this.icon(9, x, 150, 21 + 2 * k, Gold, 1, .55 + .45 * k, .09); }
+      this.sigil(shape, false, x, 150, 11.5, c, waiting ? 1.4 + Math.sin(this.now * 14) : can ? next ? 1.3 : .9 * Math.max(0, 1 - tired * .5) : 0, Math.max(.3, (can || waiting ? 1 : .3) * (1 - .2 * tired)), .15);
+      for (let k = 0; k < Math.ceil(tired - .08); k++) this.gem(x + (k - (Math.ceil(tired - .08) - 1) / 2) * 13, 180, 4.5, true, [.95, .28, .2]);
+    });
+    if (f.next && !s.paused) { const combo = this.stage.rules.combos?.find(c => c.to === f.next && f.tired); if (combo) this.text(combo.name, far, 208, 25, Gold, { align: 1 - p, alpha: .9 }); }
   }
   /** Over each spell: its shape, the movement that blocks it, and a ring that closes until it lands. */
   drawSpells() {
@@ -118,6 +126,7 @@ export class Hud {
       if (v.broken) { this.sigil(v.shape, false, x, y, 20, c, 0, .35); this.text('×', x, y - 4, 84, [1, .10, .06], { align: .5, bold: true }); continue; }
       const from = 1.15, hints = this.settings.hints, now = v.left < v.window, open = v.left < v.open, rx = hints ? x + 40 : x; // seconds before landing at which the ring appears, the same for every spell so that it can be learnt
       this.paint('hudRing', rx - 84, y - 84, 168, 168, { Near: Math.max(v.left, 0) / from, Zone: v.window / from, Fade: clamp((from + .15 - v.left) * 6, .45, 1), Color: mix(c, White, .5) }); if (hints) this.sigil(v.shape, false, x - 70, y, 19, c); this.sigil(v.shape, hints, rx, y, hints ? 14.5 : 16, now ? Gold : hints ? White : c, now ? 1.5 : open ? 1.1 : .2, open ? 1 : .35, .17);
+      if (v.combo) this.text(v.combo.toUpperCase(), rx, y - 74, 29, Gold, { align: .5, bold: true, spacing: 80, alpha: (v.left - .28) * 6 }); else if (v.easy > 1) this.text('EASY BLOCK', rx, y - 74, 27, [.62, 1, .72], { align: .5, bold: true, spacing: 80, alpha: (v.left - .28) * 6 });
     }
   }
   /** Words over the wizards; higher where a plate with their name hangs, and under the card in a lesson. */
@@ -125,9 +134,9 @@ export class Hud {
     for (const t of this.stage.texts) { const w = this.stage.wizards[t.player], at = this.spot([w.base[0], w.base[1], w.base[2] + 296]); if (!at) continue; const k = t.age / t.life, pop = 1 + .5 * Math.exp(-t.age * 16), half = this.measure(t.text, t.size, true, 60) * pop / 2 + 30; let x = clamp(at[0], half, this.wide - half), y = at[1] - 34 * k - (plates ? 100 : 0); if (s.f[t.player].lesson) { x = this.mid + (t.player ? this.aside : -this.aside); y = 300; } this.text(t.text, x, y, t.size, t.c, { align: .5, bold: true, spacing: 60, alpha: (1 - k) * 2.2, pop }); }
   }
   drawResults(s) {
-    const [a, b] = s.f, k = ease((this.stage.overAge - 1.6) * 1.4), y = this.low + 700 + 40 * (1 - k), m = this.mid, win = this.stage.winner; if (k <= 0) return; this.plate(m - 330, y, 660, 216, { tint: win >= 0 ? dim(this.stage.wizards[win].color, .35) : Black, notch: 14, glass: .8, fade: k }); const o = { align: .5, alpha: k };
+    const [a, b] = s.f, k = ease((this.stage.overAge - 1.6) * 1.4), y = this.low + 703 + 40 * (1 - k), m = this.mid, win = this.stage.winner; if (k <= 0) return; this.plate(m - 330, y, 660, 240, { tint: win >= 0 ? dim(this.stage.wizards[win].color, .35) : Black, notch: 14, glass: .8, fade: k }); const o = { align: .5, alpha: k };
     this.text(a.name.toUpperCase(), m - 200, y + 36, 25, mix(Azure, White, .6), { ...o, spacing: 120 }); this.text(b.name.toUpperCase(), m + 200, y + 36, 25, mix(Crimson, White, .6), { ...o, spacing: 120 }); let row = y + 76;
-    for (const [what, i, j] of [['spells cast', a.casts, b.casts], ['blocked', a.blocks, b.blocks], ['sent back', a.perfects, b.perfects]]) { this.text(what, m, row, 23, Soft, o); this.text(String(i), m - 200, row, 29, i > j ? Gold : White, { ...o, bold: true }); this.text(String(j), m + 200, row, 29, j > i ? Gold : White, { ...o, bold: true }); row += 34; }
+    for (const [what, i, j] of [['spells cast', a.casts, b.casts], ['blocked', a.blocks, b.blocks], ['sent back', a.perfects, b.perfects], ['combos', a.combos ?? 0, b.combos ?? 0]]) { this.text(what, m, row, 23, Soft, o); this.text(String(i), m - 200, row, 29, i > j ? Gold : White, { ...o, bold: true }); this.text(String(j), m + 200, row, 29, j > i ? Gold : White, { ...o, bold: true }); row += 34; }
     if (s.rally > 0) this.text(`longest rally: ${s.rally}`, m, row + 6, 23, Gold, o);
   }
 

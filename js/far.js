@@ -52,7 +52,7 @@ export class FarSession {
   constructor(say, secret) {
     Object.assign(this, { say, secret, phone: null, open: false, seated: false, got: null, base: null, since: clock(), asked: 0, why: '', demo: false });
     try { this.id = sessionStorage.wizardGuest ||= random(9); } catch { this.id = random(9); }
-    say({ t: 'rules', spells: rules.spells.map(s => ({ Shape: s.shape, mana: s.mana / rules.maxMana })), roundsToWin: rules.roundsToWin }); this.shown = Empty; this.#reach();
+    say({ t: 'rules', spells: rules.spells.map(s => ({ Shape: s.shape, mana: s.mana / rules.maxMana })), combos: rules.combos.map(({ name, from, to }) => ({ name, from, to })), roundsToWin: rules.roundsToWin }); this.shown = Empty; this.#reach();
   }
   #reach() {
     const line = this.line = new PhoneLine(this.id, this.secret);

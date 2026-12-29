@@ -97,24 +97,26 @@ export class Stage {
   hearState(m) {
     this.state = m; if (m.phase === 'Ready') { this.winner = -1; for (const w of this.wizards) w.down = w.won = false; } // a fresh match
     for (const s of this.spells) s.seen = false;
-    for (const o of m.s) { const s = this.beginSpell(o.id, o.shape, o.from, o.returns); s.seen = true; s.at = o.at; s.left = o.left; s.broken = o.broken; s.window = o.window; s.open = o.open ?? 9; s.learner = o.learner; }
+    for (const o of m.s) { const s = this.beginSpell(o.id, o.shape, o.from, o.returns); s.seen = true; s.at = o.at; s.left = o.left; s.broken = o.broken; s.window = o.window; s.open = o.open ?? 9; s.easy = o.easy ?? 1; s.power = o.power ?? 1; s.combo = o.combo ?? ''; s.learner = o.learner; }
     this.spells = this.spells.filter(s => s.seen);
   }
 
-  happen({ what, p, spell, shape, returns, damage, note, learner }) {
+  happen({ what, p, spell, shape, returns, damage, note, learner, combo = '', power = 1, tired = 0 }) {
     const w = this.wizards[p], c = spellColor(shape), sound = this.sound;
     if (what === 'Launch') {
       if (!returns) { w.lunge = w.glow = 1; this.glyph(p, shape, c); this.burst(this.tip(p), tint(c, 7), 60, 330, 2.6); this.puff(this.tip(p), [0, 0, 0], tint(c, 3), .35, 90, 190, 2); this.flashAt(this.tip(p), c, 45, .4); }
-      this.beginSpell(spell, shape, p, returns).learner = learner; if (returns > 1) { this.rally = returns; this.rallyAge = 0; } else this.rally = 0;
+      const flying = this.beginSpell(spell, shape, p, returns); flying.learner = learner; flying.combo = combo; if (combo) this.comboCast(p, shape, combo);
+      else if (!returns && learner < 0) { if (tired >= .8) this.say(p, 'TIRED SPELL', [.62, .62, .74], 36); else if (power >= 1.145) { this.say(p, 'CLEAN', [.80, 1, .92], 46); this.shock(this.tip(p), 'x', [.7, 1, .9], 2.6, .45); this.burst(this.tip(p), [6, 9, 8], 70, 420, 2.4, 0); } }
+      if (returns > 1) { this.rally = returns; this.rallyAge = 0; } else this.rally = 0;
       sound({ zigzag: 'lightning', circle: 'fireball', triangle: 'ice' }[shape] || 'curse', .75, R(.95, 1.05) + returns * .06);
     } else if (what === 'Block') {
       this.shield(p, add(tint(w.color, .8), tint(c, .4)), 3, .7); const at = add(this.chest(p), [w.side * 95, 0, 0]); this.burst(at, tint(c, 8), 130, 620, 2.8); this.shock(at, 'x', c, 3.6, .5); this.flashAt(at, c, 60, .4);
-      w.recoil = .35; w.glow = 1; this.shake += .22; if (learner !== 1 - p) this.say(p, 'BLOCKED', [.85, .92, 1], 44); sound('block', .9, R(.94, 1.06));
+      w.recoil = .35; w.glow = 1; this.shake += .22; if (learner !== 1 - p) this.say(p, 'BLOCKED', [.85, .92, 1], 44); if (learner < 0) this.drink(p, 26); sound('block', .9, R(.94, 1.06));
     } else if (what === 'Perfect') {
       const at = add(this.chest(p), [w.side * 105, 0, 5]); this.shield(p, Gold, 3.6, .9); this.circle(at, 'x', Gold, 3.4, 1, 6); this.shock(at, 'x', Gold, 9, .8); this.shock(plus(w.base, 0, 0, 8), 'z', Gold, 11, .9); this.burst(at, tint(Gold, 12), 380, 1250, 3.2, 180); this.flashAt(at, Gold, 150, .7);
-      w.lunge = 1; w.glow = 1.5; w.flash = .6; this.slow = 1; this.punch = 1; this.shake += .5; this.say(p, 'PERFECT', [1, .80, .30], 74, 1.5); sound('perfect', 1, 1);
+      w.lunge = 1; w.glow = 1.5; w.flash = .6; this.slow = 1; this.punch = 1; this.shake += .5; this.say(p, 'PERFECT', [1, .80, .30], 74, 1.5); if (learner < 0) this.drink(p, 60); sound('perfect', 1, 1);
     } else if (what === 'Hit' && learner >= 0) { this.impact(p, shape, .22); this.say(p, 'TOO LATE', [1, .60, .18], 44); }
-    else if (what === 'Hit') { this.impact(p, shape, 1); this.say(p, `-${damage.toFixed(0)}`, [1, .86, .78], 78); }
+    else if (what === 'Hit') { this.impact(p, shape, 1); this.say(p, `-${damage.toFixed(0)}`, combo ? [1, .80, .30] : [1, .86, .78], combo ? 104 : 78); if (combo) this.comboHit(p, shape, combo); }
     else if (what === 'Late') { this.impact(p, shape, .5); this.say(p, `LATE  -${damage.toFixed(0)}`, [1, .60, .18], 48); }
     else if (what === 'Early') { this.say(p, 'TOO EARLY', [1, .60, .18], 40, .9); this.shield(p, tint(w.color, .35), 2.2, .3); sound('whoosh', .8, 1.3); }
     else if (what === 'Wrong') { this.say(p, learner >= 0 ? 'NOT THAT ONE' : 'WRONG BLOCK', [1, .28, .2], 42); w.flash = .25; sound('fizzle', 1, .7); }
@@ -139,6 +141,21 @@ export class Stage {
       this.burst(plus(l.base, 0, 0, 130), tint(l.color, 9), 420, 760, 3, -40); this.shock(plus(l.base, 0, 0, 8), 'z', l.color, 12, 1.2); this.circle(plus(w.base, 0, 0, 9), 'z', Gold, 6, 3.2, 7); sound(end ? 'victory' : 'perfect', 1, end ? 1 : .8);
     }
   }
+
+  /** The second spell of a combo leaves: both colours wind around the staff, and its name stands over the wizard. */
+  comboCast(p, shape, name) {
+    const w = this.wizards[p], at = this.tip(p), first = this.rules.combos?.find(c => c.name === name)?.from, a = spellColor(first), b = spellColor(shape); w.lunge = 1; w.glow = 1.7; this.say(p, name.toUpperCase(), Gold, 66, 1.6); this.shake += .3; this.punch = max(this.punch, .55); this.skyFlash = max(this.skyFlash, .5);
+    this.circle(add(this.chest(p), [w.side * 120, 0, 5]), 'x', a, 3.8, 1, 6); this.circle(add(this.chest(p), [w.side * 165, 0, 5]), 'x', b, 2.6, 1.2, 3); this.shock(plus(w.base, 0, 0, 8), 'z', Gold, 9, .8); this.flashAt(at, b, 130, .6); this.burst(at, tint(a, 9), 170, 760, 3); this.burst(at, tint(b, 11), 170, 900, 3); this.sound('perfect', .55, .8);
+  }
+  comboHit(p, shape, name) {
+    const w = this.wizards[p], at = this.chest(p), first = this.rules.combos?.find(c => c.name === name)?.from, a = spellColor(first); this.shake += .45; this.punch = max(this.punch, .8); this.slow = max(this.slow, .8); this.shock(at, 'x', Gold, 9, .8); this.shock(plus(w.base, 0, 0, 9), 'z', a, 13, .9); this.burst(at, tint(a, 11), 260, 1200, 3.2, 120); this.flashAt(at, a, 150, .7);
+    if (name === 'Shatter') for (let i = 0; i < 26; i++) { const t = i * 2.4, d = R(30, 190); this.spike(plus(w.base, cos(t) * d, sin(t) * d, -6), [R(48, 84), t * 180 / PI, 0], R(.7, 1.1), R(1, 2.4)); }
+    else if (name === 'Hellfire') for (let i = 0; i < 40; i++) this.puff(add(at, within(50)), add(within(420), [0, 0, 160]), i % 2 ? [1.1, .1, 1.5] : [1.6, .3, .06], R(.5, 1.2), 70, R(170, 300), 0);
+    else if (name === 'Steam burst') for (let i = 0; i < 34; i++) this.puff(add(at, within(60)), add(within(260), [0, 0, 110]), [.42, .47, .55], R(1, 2.2), 70, R(220, 360), 1);
+    else { const to = this.chest(1 - p); for (let i = 0; i < 46; i++) this.spark(add(at, within(50)), add(mul(sub(to, at), R(.9, 1.4)), within(90)), [2, 2.4, 11], R(.6, 1), 3.2, 0, .1); } // the mana flies over to the caster
+  }
+  /** Mana from a blocked spell runs into the staff. */
+  drink(p, n) { const to = this.tip(p); for (let i = 0; i < n; i++) { const d = mul(ball(), R(90, 200)); this.spark(add(to, d), mul(d, -2.3), [1.8, 2.2, 10], R(.35, .5), 2.8, 0, 0); } }
 
   // ---------------------------------------------------------------- effects toolbox
   chest(p) { const w = this.wizards[p]; return plus(w.base, w.side * 26, 0, 146); }
@@ -196,7 +213,7 @@ export class Stage {
   }
   moveSpells(dt) {
     for (const s of this.spells) {
-      s.age += dt; s.emit += dt; const t = clamp(s.at, 0, 1.03), out = sin(min(t, 1) * PI), goal = this.chest(1 - s.from), dir = unit(sub(goal, s.start)), c = spellColor(s.shape), side = this.wizards[s.from].side, grow = ease(s.age / .18) * (1 + .12 * s.returns); s.last = s.pos; s.pos = mix3(s.start, goal, t); let size = 0; s.ice = null;
+      s.age += dt; s.emit += dt; const t = clamp(s.at, 0, 1.03), out = sin(min(t, 1) * PI), goal = this.chest(1 - s.from), dir = unit(sub(goal, s.start)), c = spellColor(s.shape), side = this.wizards[s.from].side, grow = ease(s.age / .18) * (1 + .12 * s.returns) * (s.combo ? 1.35 : 1) * (.72 + .28 * clamp(s.power ?? 1, .3, 1.2)); s.last = s.pos; s.pos = mix3(s.start, goal, t); let size = 0; s.ice = null;
       if (s.shape === 'zigzag') {
         s.pos = add(s.pos, [0, sin(s.age * 31) * 14 * out, sin(s.age * 23) * 16 * out]);
         if ((s.boltIn -= dt) <= 0) {
@@ -224,6 +241,7 @@ export class Stage {
       }
       if (s.orb) s.orb.set.Ball = [...s.pos, max(1, size * 50)]; s.light = (s.shape === 'vee' ? 40 : 70) * grow * (s.shape === 'zigzag' ? R(.5, 1.5) : R(.88, 1.12));
     }
+    for (const s of this.spells) if (s.combo && chance(dt * 45)) this.spark(add(s.pos, within(34)), within(150), tint(Gold, 10), R(.35, .8), 2.8, 60);
     // Two spells that pass each other tear at one another
     for (const a of this.spells) for (const b of this.spells) if (a.from === 0 && b.from === 1 && a.last[0] < b.last[0] && a.pos[0] >= b.pos[0]) {
       const at = mix3(a.pos, b.pos, .5), ca = spellColor(a.shape), cb = spellColor(b.shape), c = mix3(ca, cb, .5); this.burst(at, tint(ca, 9), 110, 620, 2.6); this.burst(at, tint(cb, 9), 110, 620, 2.6); for (let i = 0; i < 5; i++) this.bolt(at, add(at, mul(ball(), R(70, 190))), i % 2 ? ca : cb, 2, 26, .16, 1);
