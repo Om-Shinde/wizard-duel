@@ -80,6 +80,20 @@ const modes = {
   },
   // How much it is being shaken, and how it is held
   shake: { feel() { if (every('e', 60)) { send({ t: 'e', e: +shove.toFixed(1), u: up.map(v => +v.toFixed(2)), w: +size(turn).toFixed(1) }); } }, down() { if (!sensing) send({ t: 'e', e: 22, u: up, w: 6 }); } },
+  // Two thumbs. Left: walk, wherever the thumb lands. Right: hold to charge, pull to aim, let go to strike. Swinging the phone sets off the big one when the bar is full. opt: { ult }
+  pad: {
+    begin(old, was) { if (was !== 'pad') { this.l = this.r = null; $('pad').hidden = false; $('play').classList.add('pad'); this.rest(); addEventListener('resize', this.fit = () => this.rest()); this.again = setInterval(() => this.tell(), 50); } if (opt.ult && !old.ult) this.calm = clock() + 500; },
+    end() { $('pad').hidden = true; $('play').classList.remove('pad'); removeEventListener('resize', this.fit); clearTimeout(this.full); clearInterval(this.again); },
+    rest() { const y = innerHeight - Math.min(190, innerHeight * .34); if (!this.l) this.put('walk', innerWidth * .25, y); if (!this.r) this.put('fire', innerWidth * .75, y); },
+    put(which, x, y, dx = 0, dy = 0) { const e = $(which); e.style.left = x + 'px'; e.style.top = y + 'px'; e.firstChild.style.transform = `translate(${dx}px, ${dy}px)`; e.classList.toggle('on', !!(which === 'walk' ? this.l : this.r)); if (!this.r) $('fire').classList.remove('full'); },
+    pull(t, e) { let x = e.clientX - t.x, y = e.clientY - t.y; const n = size([x, y]), m = 58; if (n > m) { if (t === this.l) { t.x += x * (1 - m / n); t.y += y * (1 - m / n); } x *= m / n; y *= m / n; } t.dx = x / m; t.dy = y / m; this.put(t === this.l ? 'walk' : 'fire', t.x, t.y, x, y); },
+    down(e) { const left = e.clientX < innerWidth / 2, t = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, at: clock() }; if (left ? this.l : this.r) return; if (left) this.l = t; else { this.r = t; send({ t: 'aim', x: 0, y: 0 }); clearTimeout(this.full); this.full = setTimeout(() => { if (this.r === t) { $('fire').classList.add('full'); buzz(25); synth.play('tick', .5); } }, 700); } this.pull(t, e); },
+    move(e) { const t = [this.l, this.r].find(t => t?.id === e.pointerId); if (!t) return; this.pull(t, e); this.tell(); },
+    tell() { const t = this.r; if (this.l && every('walk', 30)) this.walk(); if (t && every('aim2', 30)) send({ t: 'aim', x: +t.dx.toFixed(2), y: +t.dy.toFixed(2) }); }, // also while the thumbs rest: the last place counts
+    walk() { const t = this.l, dead = t && size([t.dx, t.dy]) < .14; send({ t: 'm', x: t && !dead ? +t.dx.toFixed(2) : 0, y: t && !dead ? +t.dy.toFixed(2) : 0 }); },
+    up(e) { if (this.l?.id === e.pointerId) { this.l = null; this.walk(); } else if (this.r?.id === e.pointerId) { const t = this.r; this.r = null; clearTimeout(this.full); if (e.type === 'pointercancel') send({ t: 'drop' }); else { send({ t: 'go', x: +t.dx.toFixed(2), y: +t.dy.toFixed(2), c: +((clock() - t.at) / 1000).toFixed(3) }); buzz(20); } } this.rest(); },
+    feel(dt, now, push) { if (opt.ult && now > (this.calm ?? 0) && (push > 24 || size(turn) > 12)) { this.calm = now + 1500; send({ t: 'ult' }); } },
+  },
   // Throwing: one strong swing
   toss: { begin() { this.free = clock() + 350; clearInterval(this.tick); let n = 0; const go = () => { if (mode !== 'toss' || !opt.live) return clearInterval(this.tick); synth.play('tick', .9); buzz(15); }; this.tick = setInterval(go, 300); }, feel(dt, now, push) { if (opt.live && now > this.free && (push > 15 || size(turn) > 9)) { this.free = now + 900; send({ t: 'toss' }); synth.play('whoosh'); } }, down() { if (opt.live && clock() > this.free) { this.free = clock() + 900; send({ t: 'toss' }); synth.play('whoosh'); } }, end() { clearInterval(this.tick); } },
 };
@@ -94,7 +108,7 @@ function hear(m) {
   }
   if (m.t === 'fx') { if (m.sound) synth.play(m.sound, m.volume ?? 1); if (m.buzz) buzz(m.buzz); if (m.flash) flash(m.flash, m.ms); if (m.big) $('big').textContent = m.big; if (m.hint != null) $('hint').textContent = m.hint; }
 }
-const helper = () => { if (sensing) return; const s = { gun: 'No motion sensor: hold a finger low on the glass, slide up to aim, let go to fire', strum: 'No motion sensor: tap to play', drum: 'No motion sensor: the glass is your kit, tap left, middle or right', lean: 'Slide your finger left and right', shake: 'No motion sensor: tap quickly', toss: 'Tap to throw' }[mode]; if (s) $('hint').textContent = s; };
+const helper = () => { if (sensing) return; const s = { gun: 'No motion sensor: hold a finger low on the glass, slide up to aim, let go to fire', strum: 'No motion sensor: tap to play', drum: 'No motion sensor: the glass is your kit, tap left, middle or right', lean: 'Slide your finger left and right', shake: 'No motion sensor: tap quickly', toss: 'Tap to throw', pad: $('hint').textContent }[mode]; if (s) $('hint').textContent = s; };
 $('play').addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
 $('play').onpointerdown = e => { if (!e.target.closest('button')) modes[mode]?.down?.(e); }; $('play').onpointermove = e => modes[mode]?.move?.(e); $('play').onpointerup = $('play').onpointercancel = e => modes[mode]?.up?.(e);
 setInterval(() => { if (!sensing && modes[mode]?.feel && (mode === 'gun' || mode === 'shake')) modes[mode].feel(.05, clock(), shove *= .8); }, 50);

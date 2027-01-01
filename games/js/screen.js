@@ -5,11 +5,13 @@ import { Synth } from './synth.js';
 import { West } from './west.js';
 import { Band } from './band.js';
 import { Dragon, Bomb, Nitro, Party } from './party.js';
+import { Smash } from './smash.js';
 import { Mouse } from './mouse.js';
 
 const canvas = document.getElementById('view'), g = canvas.getContext('2d'), now = () => performance.now() / 1000, at = new URL('.', location.href.split(/[?#]/)[0]).href;
 const Colors = ['#ff6b5e', '#4db8ff', '#ffd23f', '#5fe08a', '#c58bff', '#ff9d3c', '#5ff0e0', '#ff8ad1'], Most = 8;
 const Games = [
+  { key: 'smash', make: Smash, art: '🔮', name: 'Wizard Smash', say: 'Two teams, one ball. Launch yourself, knock them out, score', who: '1 to 8 players, the computer fills up the teams', color: '#8f7bff' },
   { key: 'west', make: West, art: '🤠', name: 'Wild West duel', say: 'Draw when the bell rings', who: '1 or 2 players, more take turns', color: '#ff9d3c' },
   { key: 'band', make: Band, art: '🎸', name: 'Air band', say: 'No wrong notes, just play', who: '1 to 6 players', color: '#c58bff' },
   { key: 'dragon', make: Dragon, art: '🐉', name: 'Sleeping dragon', say: 'Shake to run, freeze when it looks', who: '1 to 8 players', color: '#5fe08a' },
@@ -30,7 +32,7 @@ const app = window.app = {
   /** The way on after a game, on every phone. */
   over(p, page) { this.show(p, { ...page, buttons: [{ do: 'again', say: 'Play again', main: true }, { do: 'menu', say: 'Other games' }] }); },
 };
-const lobby = p => app.show(p, { art: '', big: 'You are in!', hint: app.here.length < 2 ? 'Friends can join with the same code. Pick a game:' : 'Anyone can pick the game:', across: 2, buttons: Games.map(x => ({ do: 'play ' + x.key, say: x.art + ' ' + x.name })) });
+const lobby = p => app.show(p, { art: '', big: 'You are in!', hint: app.here.length < 2 ? 'Friends can join with the same code. Pick a game:' : 'Anyone can pick the game:', across: 2, buttons: Games.map((x, i) => ({ do: 'play ' + x.key, say: x.art + ' ' + x.name, main: !i })) });
 
 const secret = sessionStorage.phoneGames ||= random(12), link = window.link = new URL('p/', at) + location.search + '#' + secret, code = qr(link);
 /** Something a player's phone has told. */
@@ -89,12 +91,13 @@ function drawLobby(t) {
   g.word('Up to 8 can join', x0 + s / 2, y0 + s + 66, { size: 20, weight: 600, color: '#cbc3e6' });
   const inn = app.players.includes(mice.p); app.spot(x0, y0 + s + 96, s, 58, swap, over => { g.box(x0, y0 + s + 96, s, 58, 16, over ? '#ffffff38' : '#ffffff1a', inn ? mice.p.color : '#ffffff40'); g.word(inn ? '🖱 Mouse is in. Remove' : '🖱 Play with the mouse', x0 + s / 2, y0 + s + 126, { size: 24, max: s - 24 }); });
   // the games
-  const X = 450, w = (W - X - 60 - 2 * 22) / 3, h = 250; Games.forEach((q, i) => { const x = X + i % 3 * (w + 22), y = 190 + (i / 3 | 0) * (h + 22); card(q, x, y, w, h, () => app.start(q.key)); });
-  app.spot(X, 190 + 2 * (h + 22), W - X - 60, 74, () => { location.href = '../'; }, over => { g.box(X, 190 + 2 * (h + 22), W - X - 60, 74, 16, over ? '#8fc7ff3a' : '#8fc7ff1c', '#8fc7ff66'); g.word('⚡ Wizard Duel, the big one with its own code', X + (W - X - 60) / 2, 190 + 2 * (h + 22) + 38, { size: 27, max: W - X - 100 }); });
+  const X = 450, w = (W - X - 60 - 2 * 18) / 3, h = 188, wide = W - X - 60; { const q = Games[0]; app.spot(X, 190, wide, 138, () => app.start(q.key), over => { g.box(X, 190, wide, 138, 20, over ? q.color + '80' : q.color + '4a', q.color, 4); g.word(q.art, X + 84, 260, { size: 78 }); g.word(q.name, X + 160, 228, { size: 42, align: 'left', weight: 900 }); g.word(q.say, X + 160, 268, { size: 22, weight: 600, align: 'left', max: wide - 190 }); g.word(q.who, X + 160, 299, { size: 18, weight: 600, align: 'left', color: '#cfc7f0', max: wide - 190 }); g.box(X + wide - 84, 206, 66, 30, 15, '#ffd23f'); g.word('NEW', X + wide - 51, 222, { size: 18, color: '#221a00' }); }); }
+  Games.slice(1).forEach((q, i) => card(q, X + i % 3 * (w + 18), 344 + (i / 3 | 0) * (h + 16), w, h, () => app.start(q.key)));
+  app.spot(X, 752, wide, 56, () => { location.href = '../'; }, over => { g.box(X, 752, wide, 56, 16, over ? '#8fc7ff3a' : '#8fc7ff1c', '#8fc7ff66'); g.word('⚡ Wizard Duel, the big one with its own code', X + wide / 2, 781, { size: 24, max: wide - 40 }); });
   // who is here
   const ps = app.players, y = H - 58; if (!ps.length) g.word('Nobody here yet', 60, y, { size: 26, align: 'left', color: '#b9b0d8', weight: 600 }); const each = Math.min(190, (W - 120) / Math.max(1, ps.length)); ps.forEach((p, i) => { const x = 60 + i * each; g.box(x, y - 30, each - 12, 60, 30, p.color + '33', p.color); g.word(p.name, x + (each - 12) / 2, y + 1, { size: 26, max: each - 40 }); });
 }
-const card = (q, x, y, w, h, act) => app.spot(x, y, w, h, act, over => { g.box(x, y, w, h, 20, over ? q.color + '4a' : q.color + '26', q.color + (over ? '' : '88'), 3); g.word(q.art, x + w / 2, y + 72, { size: 78 }); g.word(q.name, x + w / 2, y + 146, { size: 32, max: w - 30 }); g.word(q.say, x + w / 2, y + 184, { size: 20, weight: 600, color: '#e9e4f8', max: w - 30 }); g.word(q.who, x + w / 2, y + 216, { size: 17, weight: 600, color: '#bdb4d8', max: w - 30 }); });
+const card = (q, x, y, w, h, act) => app.spot(x, y, w, h, act, over => { g.box(x, y, w, h, 20, over ? q.color + '4a' : q.color + '26', q.color + (over ? '' : '88'), 3); g.word(q.art, x + w / 2, y + 52, { size: 56 }); g.word(q.name, x + w / 2, y + 108, { size: 29, max: w - 30 }); g.word(q.say, x + w / 2, y + 139, { size: 19, weight: 600, color: '#e9e4f8', max: w - 30 }); g.word(q.who, x + w / 2, y + 166, { size: 17, weight: 600, color: '#bdb4d8', max: w - 30 }); });
 
 let last = now(); window.frames = { n: 0 };
 const frame = () => {
